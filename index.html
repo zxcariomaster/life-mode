@@ -33,11 +33,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 #map{position:absolute;inset:0;background:#0e1a26}
 #map.placing{cursor:crosshair}
 .leaflet-container{font:inherit;background:#0e1a26}
-.tiles{filter:invert(1) hue-rotate(180deg) saturate(1.6) brightness(.95) contrast(.95)}
+.tiles{filter:invert(1) hue-rotate(180deg) saturate(1.4) brightness(.9) contrast(.95)}
 .leaflet-control-attribution{background:#000b!important;color:#9aa1aa!important;font-size:10px}
 .leaflet-control-attribution a{color:#c9ccd1!important}
 .blip-ic{background:none;border:0}
-.hud,.title,.radar,.ctl,.fab,.cross,.toast,.passed{z-index:1100}
+.hud,.title,.radar,.ctl,.fab,.cross,.toast,.passed,.mapmsg{z-index:1100}
+.mapmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,calc(100% - 32px));background:#000d;border-left:4px solid var(--r);padding:12px 14px;border-radius:4px;font-weight:600}
+.mapmsg[hidden]{display:none}
 .ares{display:grid;gap:6px;margin-top:8px}
 .ares button{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#1b1f25;cursor:pointer;font-size:15px;line-height:1.3}
 .hud{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;text-align:right;font-family:Anton,Impact,sans-serif;text-shadow:0 2px 0 #000,0 0 6px #000;display:flex;flex-direction:column;align-items:flex-end}
@@ -144,6 +146,7 @@ form textarea{min-height:80px;resize:vertical}
     <button class="fab" id="fab">+ Mission</button>
     <svg class="cross" id="cross" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="#000" stroke-width="6"/><circle cx="22" cy="22" r="12" fill="none" stroke="#f5c518" stroke-width="3"/><path d="M22 0v12M22 32v12M0 22h12M32 22h12" stroke="#000" stroke-width="6"/><path d="M22 1v11M22 32v11M1 22h11M32 22h11" stroke="#f5c518" stroke-width="3"/></svg>
     <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home" aria-label="Center on you">◎</button><button id="gps" aria-pressed="false" aria-label="GPS tracking">GPS</button></div>
+    <div class="mapmsg" id="mapmsg" hidden>The map could not load. Check your internet connection, then reopen Life Mode.</div>
     <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" hidden></button></div>
     <div class="passed" id="passed"><div><h2>Mission passed!</h2><p id="ptxt"></p></div></div>
   </div>
@@ -199,15 +202,25 @@ const $=id=>document.getElementById(id);
 const byId=id=>items.find(i=>i.id===id);
 const settings=()=>byId('settings')||{id:'settings',kind:'settings',base:0,log:[],here:'',gps:false};
 
-/* ---------- map (OpenStreetMap data, CARTO tiles, night styled) ---------- */
-const TILE='https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+/* ---------- map (OpenStreetMap tiles, night styled, no key needed) ---------- */
+const OSM='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const SOURCES=[
+ {url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',o:{maxZoom:19,attribution:OSM}},
+ {url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',o:{subdomains:'abcd',maxZoom:20,attribution:OSM+' &copy; <a href="https://carto.com/attributions">CARTO</a>'}},
+ {url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',o:{maxZoom:19,attribution:'Tiles &copy; Esri'}}];
 const mapEl=$('map');
 const map=L.map('map',{zoomControl:false,minZoom:5,maxZoom:19,zoomSnap:.5,tapTolerance:18}).fitBounds([[42.96,-81.32],[43.50,-79.62]],{padding:[30,30]});
-L.tileLayer(TILE,{subdomains:'abcd',maxZoom:20,className:'tiles',attribution:ATTR}).addTo(map);
 map.attributionControl.setPrefix(false);
 const rmap=L.map('radar',{zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false,zoomSnap:.25,fadeAnimation:false,zoomAnimation:false}).setView([42.9985,-81.258],14);
-L.tileLayer(TILE,{subdomains:'abcd',maxZoom:20,className:'tiles'}).addTo(rmap);
+/* map tiles: if one free source will not load, try the next */
+let src=0,tl=null,rtl=null,tLoads=0,tErrs=0;
+function useSource(n){src=n;tLoads=0;tErrs=0;const S=SOURCES[n];
+  if(tl)tl.remove();if(rtl)rtl.remove();
+  tl=L.tileLayer(S.url,{...S.o,className:'tiles'}).addTo(map);rtl=L.tileLayer(S.url,{...S.o,className:'tiles',attribution:''}).addTo(rmap);
+  tl.on('tileload',()=>{tLoads++;$('mapmsg').hidden=true});
+  tl.on('tileerror',()=>{tErrs++;if(tLoads===0&&tErrs>=4){if(src<SOURCES.length-1)useSource(src+1);else $('mapmsg').hidden=false}})}
+useSource(0);
+window.addEventListener('online',()=>{if(tLoads===0)useSource(0)});
 const routeLayer=L.layerGroup().addTo(map),rRoute=L.layerGroup().addTo(rmap),rLayer=L.layerGroup().addTo(rmap);
 const ll=p=>[p.lat,p.lon];
 const centerOn=(p,z)=>map.setView(ll(p),z||Math.max(map.getZoom(),15));

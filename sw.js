@@ -1,4 +1,4 @@
-const C='lifemode-v3',T='lifemode-tiles-v1';
+const C='lifemode-v5',T='lifemode-tiles-v2';
 const CORE=['./','./index.html','./manifest.json','./leaflet.js','./leaflet.css','./icon-180.png','./icon-192.png','./icon-512.png'];
 let puts=0;
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
@@ -10,8 +10,8 @@ self.addEventListener('fetch',e=>{
   // address search and routing always go to the network
   if(u.hostname==='nominatim.openstreetmap.org'||u.hostname==='router.project-osrm.org')return;
   // map tiles: keep the ones you have seen, so the map works without signal
-  if(u.hostname.endsWith('basemaps.cartocdn.com')){
-    e.respondWith(caches.open(T).then(async c=>{const hit=await c.match(r);if(hit)return hit;const res=await fetch(r);if(res.ok){c.put(r,res.clone());if(++puts%50===0)trim(c)}return res}));
+  if(u.hostname==='tile.openstreetmap.org'||u.hostname.endsWith('basemaps.cartocdn.com')||u.hostname==='server.arcgisonline.com'){
+    e.respondWith(caches.open(T).then(async c=>{const hit=await c.match(r);if(hit)return hit;const res=await fetch(r);if(res.ok){c.put(r,res.clone()).catch(()=>{});if(++puts%50===0)trim(c)}return res}).catch(()=>fetch(r)));
     return;
   }
   if(r.mode==='navigate'){e.respondWith(fetch(r).then(res=>{const cp=res.clone();caches.open(C).then(c=>c.put('./index.html',cp));return res}).catch(()=>caches.match('./index.html')));return}
