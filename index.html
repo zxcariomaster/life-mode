@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Life Mode</title>
+<meta name="claude:search" content="A crime-game style pause map of southern Ontario for real life: Great Lakes, highways and cities drawn as a dark game map, with mission blips for personal objectives, contact blips for important people and place blips for homes and school. Set a purple GPS waypoint, complete missions for a Mission Passed screen, and edit the cash wallet and each mission's reward. Like an open-world game HUD with a radar minimap and wanted stars for overdue tasks.">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Life Mode">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: an open-world game's pause map, played with your own life
+   IDEA the in-game pause map of southern Ontario + the character's smartphone
+   PICTURE full-bleed night map of the Great Lakes, highways, cities, blips, a purple GPS route and a radar
+   COLOUR night land #1d2126, lakes #10253a, HUD yellow #f5c518, route purple #b14fff, cash green #6fd36f
+   TYPE Anton for HUD and banners, Barlow / Barlow Condensed for the phone
+   LAYOUT laptop: map fills the screen, phone docked right; phone: map on top, phone as a bottom sheet */
+:root{color-scheme:dark;--bg:#0b0d10;--ink:#f2f2ee;--dim:#a6abb3;--y:#f5c518;--p:#b14fff;--g:#6fd36f;--r:#ff4d4d;--panel:#14171c;--line:#2a2f37}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 390px;grid-template-rows:minmax(0,1fr)}
+.phone,.screen{min-height:0}
+.mapwrap{position:relative;overflow:hidden;background:#10253a;touch-action:none}
+#map{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:block}
+#map.placing{cursor:crosshair}
+.hud{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;text-align:right;font-family:Anton,Impact,sans-serif;text-shadow:0 2px 0 #000,0 0 6px #000;display:flex;flex-direction:column;align-items:flex-end}
+.cash{font:400 clamp(28px,4vw,40px)/1 Anton,Impact,sans-serif;color:var(--g);background:none;border:0;padding:2px 0;cursor:pointer;text-shadow:inherit}
+.cash:hover{color:#9ff09f}
+.stars{font-size:24px;letter-spacing:2px;color:#4a4f57;margin-top:4px;pointer-events:none}
+.stars b{color:#fff;font-weight:400}
+.clock{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:15px;color:var(--dim);pointer-events:none}
+.title{position:absolute;top:max(14px,env(safe-area-inset-top));left:16px;pointer-events:none}
+.title h1{margin:0;font:400 clamp(30px,4vw,44px)/1 Anton,Impact,sans-serif;color:#fff;text-shadow:3px 3px 0 #000;transform:rotate(-2deg);transform-origin:left}
+.title p{margin:6px 0 0;font:600 14px "Barlow Condensed",sans-serif;color:var(--dim);text-shadow:0 1px 2px #000}
+.radar{position:absolute;left:16px;bottom:max(16px,env(safe-area-inset-bottom));width:170px;height:170px;border-radius:50%;overflow:hidden;border:4px solid #0b0d10;box-shadow:0 0 0 2px #2b3038,0 6px 18px #000a;background:#10253a;pointer-events:none}
+.radar svg{width:100%;height:100%;display:block}
+.ctl{position:absolute;right:16px;bottom:max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.ctl button{width:44px;height:44px;border-radius:10px;border:1px solid #3a404a;background:#0d0f12d9;font:400 20px Anton,sans-serif;cursor:pointer}
+.ctl button:hover,.ctl button[aria-pressed=true]{border-color:var(--y);color:var(--y)}
+.ctl #gps{font:700 13px "Barlow Condensed",sans-serif}
+.toast{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#000d;border-left:4px solid var(--y);padding:10px 14px;border-radius:4px;font-weight:600;display:none;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 32px);z-index:5}
+.toast.on{display:flex}
+.toast button{background:none;border:0;color:var(--y);font-weight:700;cursor:pointer;padding:6px;flex:none}
+.passed{position:absolute;inset:0;display:none;place-items:center;background:radial-gradient(#000a,#0000 70%);pointer-events:none;z-index:6}
+.passed.on{display:grid}
+.passed div{text-align:center;animation:pop 2.6s ease both;padding:0 16px}
+.passed h2{margin:0;font:400 clamp(44px,8vw,84px)/1 Anton,Impact,sans-serif;color:var(--y);text-shadow:4px 4px 0 #000}
+.passed p{margin:6px 0 0;font:400 28px Anton,sans-serif;color:#fff;text-shadow:2px 2px 0 #000}
+@keyframes pop{0%{opacity:0;transform:scale(1.4)}12%{opacity:1;transform:scale(1)}82%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.passed div{animation:none}}
+.phone{background:#050607;padding:14px;display:flex;border-left:1px solid #1d2128}
+.screen{flex:1;display:flex;flex-direction:column;background:var(--panel);border-radius:28px;border:1px solid #2c323b;overflow:hidden;box-shadow:inset 0 0 0 6px #0b0d10}
+.status{display:flex;justify-content:space-between;gap:10px;padding:14px 22px 6px;font:600 14px "Barlow Condensed",sans-serif;color:var(--dim)}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px 14px 10px}
+.tabs button{height:44px;border-radius:12px;border:1px solid var(--line);background:#1b1f25;font:700 17px "Barlow Condensed",sans-serif;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--y);color:#111;border-color:var(--y)}
+.body{flex:1;overflow-y:auto;padding:0 14px 14px}
+.search{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:#0f1216;padding:0 14px;font-size:16px;margin-bottom:6px}
+.row{display:flex;align-items:center;gap:6px;border-radius:12px;border:1px solid transparent}
+.row:hover,.row.sel{background:#1d2229;border-color:var(--line)}
+.row .open{flex:1;display:flex;gap:12px;align-items:center;text-align:left;padding:10px;background:none;border:0;cursor:pointer;border-radius:12px}
+.row .t{font-weight:600;line-height:1.2}
+.row small{display:block;color:var(--dim);font-size:13px}
+.row.done .t{text-decoration:line-through;color:var(--dim)}
+.amt{flex:none;display:flex;align-items:center;gap:1px;margin-right:8px;padding:0 6px;height:36px;border-radius:8px;border:1px solid #2f3a2f;background:#121a12;font:600 16px "Barlow Condensed",sans-serif;color:var(--g)}
+.amt input{width:4.6em;border:0;background:none;color:var(--g);font:600 16px "Barlow Condensed",sans-serif;padding:0;text-align:right;-moz-appearance:textfield}
+.amt input::-webkit-inner-spin-button{display:none}
+.amt:focus-within{border-color:var(--g)}
+.dot{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:400 16px Anton,sans-serif;color:#111;border:2px solid #000}
+.dot.sq{border-radius:9px}
+.sec{font:700 15px "Barlow Condensed",sans-serif;color:var(--dim);margin:14px 4px 4px}
+.add{width:100%;min-height:48px;margin-top:12px;border-radius:12px;border:1px dashed #4a515c;background:none;font:700 17px "Barlow Condensed",sans-serif;color:var(--y);cursor:pointer}
+.add:disabled{opacity:.4;cursor:wait}
+.card h3{margin:6px 0 2px;font:400 30px/1.05 Anton,sans-serif}
+.card .meta{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{padding:3px 10px;border-radius:99px;background:#232831;font:600 14px "Barlow Condensed",sans-serif;white-space:nowrap}
+.card p{margin:8px 0;color:#d6d8dc;white-space:pre-wrap}
+.trip{font:600 15px "Barlow Condensed",sans-serif;color:#d9c3ff}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:#1b1f25;font:700 16px "Barlow Condensed",sans-serif;cursor:pointer;text-decoration:none;display:grid;place-items:center;padding:0 10px}
+.btn.pri{background:var(--y);color:#111;border-color:var(--y);grid-column:1/-1}
+.btn.warn{color:var(--r)}
+.btn.cashb{color:var(--g)}
+.btn:focus-visible,.open:focus-visible,.tabs button:focus-visible,.ctl button:focus-visible,.cash:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+.stepper{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:10px}
+.stepper .amt{height:44px;margin:0;justify-content:center}
+.stepper .amt input{width:100%;font-size:22px}
+.big{font:400 52px/1 Anton,sans-serif;color:var(--g);margin:8px 0 4px}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.log{list-style:none;padding:0;margin:6px 0 0}
+.log li{display:flex;justify-content:space-between;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line);font-size:15px}
+.log b{font:600 16px "Barlow Condensed",sans-serif;white-space:nowrap}
+.back{background:none;border:0;color:var(--y);font:700 16px "Barlow Condensed",sans-serif;padding:10px 0;cursor:pointer}
+form label{display:block;font:600 14px "Barlow Condensed",sans-serif;color:var(--dim);margin:10px 0 4px}
+form input,form select,form textarea{width:100%;min-height:44px;border-radius:10px;border:1px solid #3a404a;background:#0f1216;padding:8px 12px;font-size:16px}
+form textarea{min-height:80px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{font-size:13px;color:var(--dim);margin:10px 4px 0}
+.empty{color:var(--dim);padding:18px 6px;text-align:center}
+@media(max-width:760px){
+.app{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 52%}
+.phone{padding:0;border:0;border-top:3px solid #000}
+.screen{border-radius:18px 18px 0 0;box-shadow:none}
+.status{padding-top:10px}
+.radar{width:96px;height:96px;border-width:3px}
+.title h1{font-size:28px}
+.title p{display:none}
+.ctl{flex-direction:row-reverse}
+.body{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="mapwrap" id="wrap">
+    <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Map of southern Ontario with mission, contact and place blips">
+      <defs><g id="world"></g></defs>
+      <use href="#world"/>
+      <g id="lbl" pointer-events="none"></g>
+      <g id="route" pointer-events="none"></g>
+      <g id="blips"></g>
+    </svg>
+    <div class="title"><h1>Life Mode</h1><p>Southern Ontario · drag, pinch or scroll · tap a blip</p></div>
+    <div class="hud"><button class="cash" id="cash" title="Open wallet">$0</button><div class="stars" id="stars" title="Wanted level: overdue missions"></div><div class="clock" id="clock"></div></div>
+    <div class="radar" aria-hidden="true"><svg id="radar" xmlns="http://www.w3.org/2000/svg"><use href="#world"/><g id="rroute"></g><g id="rblips"></g></svg></div>
+    <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home" aria-label="Center on you">◎</button><button id="gps" aria-pressed="false" aria-label="GPS tracking">GPS</button></div>
+    <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" hidden></button></div>
+    <div class="passed" id="passed"><div><h2>Mission passed!</h2><p id="ptxt"></p></div></div>
+  </div>
+  <div class="phone"><div class="screen">
+    <div class="status"><span id="ptime"></span><span id="sync">Loading save…</span></div>
+    <div class="tabs"><button id="tabM" aria-pressed="true">Missions</button><button id="tabC" aria-pressed="false">Contacts</button><button id="tabP" aria-pressed="false">Places</button></div>
+    <div class="body" id="pbody"></div>
+  </div></div>
+</div>
+<script>
+{
+/* ---------- geography (lat, lon) ---------- */
+const LON0=-83.6,LON1=-75.4,LAT1=46.1,LAT0=41.7,SC=400,CK=Math.cos(43.5*Math.PI/180);
+const W=(LON1-LON0)*CK*SC,H=(LAT1-LAT0)*SC;
+const P=(la,lo)=>[(lo-LON0)*CK*SC,(LAT1-la)*SC];
+const INV=(x,y)=>({lat:+(LAT1-y/SC).toFixed(5),lon:+(LON0+x/(CK*SC)).toFixed(5)});
+const poly=(a,close=true)=>'M'+a.map(([la,lo])=>P(la,lo).map(n=>n.toFixed(1)).join(' ')).join(' L')+(close?'Z':'');
+const L_ONT=[[43.28,-79.80],[43.32,-79.78],[43.40,-79.70],[43.44,-79.67],[43.50,-79.62],[43.55,-79.58],[43.59,-79.50],[43.63,-79.40],[43.66,-79.30],[43.70,-79.22],[43.77,-79.12],[43.81,-79.03],[43.86,-78.85],[43.88,-78.65],[43.92,-78.45],[43.94,-78.30],[43.95,-78.17],[43.99,-77.90],[44.00,-77.72],[43.93,-77.55],[43.88,-77.30],[43.93,-77.10],[44.05,-76.90],[44.13,-76.70],[44.22,-76.50],[44.20,-76.35],[44.10,-76.28],[44.05,-76.20],[43.95,-76.12],[43.80,-76.22],[43.60,-76.20],[43.46,-76.51],[43.30,-76.80],[43.27,-77.00],[43.27,-77.35],[43.26,-77.60],[43.33,-77.80],[43.37,-78.00],[43.37,-78.40],[43.34,-78.72],[43.30,-78.90],[43.26,-79.07],[43.20,-79.27],[43.20,-79.56],[43.23,-79.72]];
+const L_ERIE=[[42.90,-78.92],[42.88,-79.25],[42.85,-79.60],[42.80,-80.07],[42.70,-80.10],[42.56,-80.05],[42.58,-80.30],[42.64,-80.45],[42.64,-80.80],[42.66,-81.21],[42.58,-81.50],[42.45,-81.75],[42.26,-81.92],[42.15,-82.20],[41.91,-82.51],[42.03,-82.60],[42.03,-82.74],[42.05,-82.95],[42.10,-83.11],[42.03,-83.18],[41.85,-83.35],[41.70,-83.45],[41.60,-83.20],[41.50,-82.80],[41.45,-82.60],[41.40,-82.30],[41.45,-82.00],[41.50,-81.70],[41.70,-81.30],[41.90,-80.80],[42.00,-80.40],[42.13,-80.08],[42.30,-79.70],[42.48,-79.33],[42.65,-79.10],[42.82,-78.90]];
+const L_HURON=[[43.00,-82.42],[43.10,-82.05],[43.20,-81.85],[43.31,-81.76],[43.50,-81.72],[43.74,-81.72],[44.00,-81.70],[44.18,-81.64],[44.44,-81.39],[44.50,-81.37],[44.70,-81.32],[44.90,-81.42],[45.10,-81.55],[45.25,-81.66],[45.20,-81.45],[45.05,-81.30],[44.99,-81.25],[44.85,-81.20],[44.74,-81.14],[44.62,-81.00],[44.58,-80.94],[44.65,-80.75],[44.61,-80.59],[44.52,-80.35],[44.50,-80.22],[44.52,-80.02],[44.62,-79.95],[44.75,-79.88],[44.80,-79.95],[44.87,-79.82],[45.05,-79.95],[45.34,-80.04],[45.55,-80.30],[45.77,-80.55],[45.95,-80.90],[46.05,-81.30],[46.20,-81.60],[46.50,-81.60],[46.50,-84.20],[45.80,-84.20],[45.30,-83.40],[44.90,-83.30],[44.50,-83.30],[44.05,-83.00],[43.85,-82.65],[43.50,-82.55],[43.27,-82.53]];
+const L_MANI=[[45.95,-83.05],[45.80,-82.70],[45.70,-82.30],[45.62,-81.95],[45.75,-81.70],[45.95,-81.75],[46.05,-82.20],[46.10,-82.70]];
+const L_STC=[[42.58,-82.55],[42.45,-82.42],[42.33,-82.48],[42.31,-82.70],[42.35,-82.92],[42.48,-82.90],[42.60,-82.75]];
+const L_SIM=[[44.38,-79.69],[44.40,-79.55],[44.47,-79.47],[44.55,-79.30],[44.45,-79.20],[44.30,-79.25],[44.22,-79.40],[44.22,-79.50],[44.33,-79.45],[44.36,-79.58]];
+const RIVERS=[[[43.00,-82.42],[42.80,-82.48],[42.58,-82.55]],[[42.34,-82.93],[42.31,-83.05],[42.20,-83.13],[42.05,-83.15]],[[43.26,-79.07],[43.10,-79.05],[42.90,-78.92]],[[44.20,-76.35],[44.35,-75.95],[44.59,-75.68],[44.75,-75.45],[45.00,-74.90]],[[45.80,-76.80],[45.50,-76.30],[45.45,-75.90],[45.45,-75.70],[45.55,-75.30],[45.60,-74.90]]];
+const NEAR_RIVERS=[[[43.06,-81.22],[43.03,-81.255],[43.012,-81.27],[43.005,-81.268],[42.995,-81.262],[42.984,-81.257],[42.97,-81.29],[42.95,-81.33],[42.92,-81.40]],[[42.984,-81.257],[42.975,-81.24],[42.98,-81.20],[42.985,-81.15]],[[43.44,-79.67],[43.47,-79.70],[43.52,-79.73],[43.56,-79.77]]];
+const HWY=[['401',[[42.27,-82.98],[42.26,-82.43],[42.38,-82.20],[42.65,-81.65],[42.93,-81.20],[43.10,-80.75],[43.40,-80.33],[43.52,-79.88],[43.63,-79.62],[43.72,-79.45],[43.78,-79.20],[43.92,-78.85],[43.97,-78.30],[44.18,-77.38],[44.27,-76.50],[44.62,-75.70],[44.85,-75.30]]],
+ ['402',[[42.98,-82.38],[42.95,-81.80],[42.93,-81.30]]],
+ ['403',[[43.10,-80.75],[43.15,-80.26],[43.24,-79.90],[43.34,-79.82],[43.48,-79.71],[43.60,-79.66]]],
+ ['QEW',[[42.91,-78.93],[43.10,-79.10],[43.17,-79.25],[43.19,-79.56],[43.25,-79.78],[43.33,-79.80],[43.43,-79.68],[43.57,-79.58],[43.63,-79.45]]],
+ ['400',[[43.72,-79.53],[44.38,-79.70],[44.75,-79.80],[45.33,-80.00]]],
+ ['416',[[44.70,-75.60],[45.35,-75.75]]],
+ ['115',[[43.95,-78.65],[44.30,-78.32]]]];
+const SHIELDS=[['401',42.62,-81.70],['401',43.97,-78.30],['401',44.25,-76.95],['402',42.96,-81.95],['403',43.15,-80.05],['QEW',43.18,-79.40],['400',44.05,-79.62],['416',45.0,-75.68]];
+const CITIES=[['Toronto',43.6532,-79.3832,1,26],['Ottawa',45.4215,-75.6972,1,14],['London',42.9849,-81.2453,1,11],['Hamilton',43.2557,-79.8711,1,10],['Windsor',42.3149,-83.0364,1,9],['Kitchener',43.4516,-80.4925,1,10],['Kingston',44.2312,-76.486,1,7],['Barrie',44.3894,-79.6903,1,7],['Niagara Falls',43.0896,-79.0849,1,6],['Sarnia',42.9745,-82.4066,1,6],['Oakville',43.4675,-79.6877,1,7],['Detroit',42.3314,-83.0458,1,12,1],['Buffalo',42.8864,-78.8784,1,9,1],
+ ['Mississauga',43.589,-79.644,2,10],['Burlington',43.3255,-79.799,2,6],['Milton',43.5183,-79.8774,2,4],['Guelph',43.5448,-80.2482,2,6],['Cambridge',43.3616,-80.3144,2,5],['Brantford',43.1394,-80.2644,2,5],['Woodstock',43.1306,-80.7467,2,4],['St. Thomas',42.7792,-81.1927,2,4],['Chatham',42.4048,-82.191,2,4],['St. Catharines',43.1594,-79.2469,2,6],['Oshawa',43.8971,-78.8658,2,7],['Peterborough',44.3091,-78.3197,2,5],['Belleville',44.1628,-77.3832,2,4],['Owen Sound',44.569,-80.9406,2,3],['Goderich',43.7436,-81.7132,2,3],['Stratford',43.37,-80.98,2,3],['Orillia',44.6087,-79.4207,2,3],['Collingwood',44.5008,-80.2169,2,3],['Parry Sound',45.347,-80.035,2,2],['Brockville',44.59,-75.68,2,3],
+ ['Port Stanley',42.666,-81.215,3,1.5],['Grand Bend',43.313,-81.757,3,1.5],['Ingersoll',43.039,-80.884,3,2],['Strathroy',42.957,-81.622,3,2],['Lucan',43.185,-81.40,3,1.5],['Waterloo',43.4643,-80.5204,3,4]];
+const WATER_LBL=[['Lake Ontario',43.62,-77.9],['Lake Erie',42.25,-81.0],['Lake Huron',44.6,-82.35],['Georgian Bay',45.25,-80.75],['Michigan',42.9,-83.25],['New York',42.75,-77.6],['Lake Simcoe',44.39,-79.37,2]];
+
+const CATS={main:{n:'Story',c:'#f5c518',l:'★'},money:{n:'Money',c:'#6fd36f',l:'$'},fit:{n:'Health',c:'#ff5a5a',l:'+'},social:{n:'Social',c:'#ff7fc8',l:'♥'},side:{n:'Side job',c:'#4aa3ff',l:'?'}};
+const PT={home:{n:'Home',c:'#6fd36f'},school:{n:'School',c:'#a77bff'},work:{n:'Work',c:'#4aa3ff'},gym:{n:'Gym',c:'#ff5a5a'},other:{n:'Spot',c:'#e9ecef'}};
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ds(new Date());
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return ds(d)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const num=v=>{const n=Math.round(+v);return isFinite(n)?n:0};
+const money=n=>(n<0?'−$':'$')+Math.abs(Math.round(n)).toLocaleString('en-US');
+const fmtDate=s=>{if(!s)return '';const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{month:'short',day:'numeric'})};
+const km=(a,b)=>{const r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r,h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+const nearCity=p=>{let best=null,bd=1e9;for(const c of CITIES){if(c[5])continue;const d=km(p,{lat:c[1],lon:c[2]});if(d<bd){bd=d;best=c[0]}}return bd<25?best:null};
+
+const SAMPLE=()=>[
+ {id:'settings',kind:'settings',base:1200,log:[{d:today(),a:1200,n:'Starting balance'}],here:'p2',gps:false},
+ {id:'p1',kind:'place',name:'Home · Oakville',type:'home',note:'Family home. Use Move blip to put it on your street.',lat:43.4675,lon:-79.6877},
+ {id:'p2',kind:'place',name:'Home · London',type:'home',note:'School-year place. Use Move blip to put it on your street.',lat:42.9985,lon:-81.258},
+ {id:'p3',kind:'place',name:'Western University',type:'school',note:'Campus.',lat:43.0096,lon:-81.2737},
+ {id:'c1',kind:'contact',name:'Mom',role:'Family',phone:'555-0142',note:'Sunday calls.',last:addDays(-9),lat:43.474,lon:-79.70},
+ {id:'c2',kind:'contact',name:'Jordan',role:'Roommate',phone:'555-0177',note:'Splits groceries.',last:addDays(-1),lat:43.003,lon:-81.252},
+ {id:'c3',kind:'contact',name:'Priya',role:'Stats TA',phone:'555-0110',note:'Office hours Tuesday 2pm.',last:addDays(-6),lat:43.0124,lon:-81.2698},
+ {id:'c4',kind:'contact',name:'Alex',role:'Gym partner',phone:'555-0193',note:'Mon / Wed / Fri, 7am.',last:addDays(-2),lat:43.0018,lon:-81.2815},
+ {id:'m1',kind:'mission',title:'Finish the stats assignment',cat:'main',giver:'c3',reward:500,due:addDays(2),notes:'Questions 4 to 7 left.',done:false,lat:43.0078,lon:-81.2768},
+ {id:'m2',kind:'mission',title:'Leg day',cat:'fit',giver:'c4',reward:150,due:addDays(0),notes:'Squats 5x5, lunges, calves.',done:false,lat:43.0032,lon:-81.2792},
+ {id:'m3',kind:'mission',title:'Call Mom back',cat:'social',giver:'c1',reward:200,due:addDays(-1),notes:'',done:false,lat:43.462,lon:-79.676},
+ {id:'m4',kind:'mission',title:'Drive home for the weekend',cat:'main',giver:'',reward:300,due:addDays(3),notes:'Take the 401 to the 403. Leave before 3pm.',done:false,lat:43.471,lon:-79.70},
+ {id:'m5',kind:'mission',title:'Groceries for the week',cat:'money',giver:'c2',reward:100,due:addDays(1),notes:'',done:false,lat:43.0255,lon:-81.2795},
+ {id:'m6',kind:'mission',title:'Pay phone bill',cat:'money',giver:'',reward:80,due:addDays(-3),notes:'',done:true,lat:42.984,lon:-81.246},
+ {id:'m7',kind:'mission',title:'Toronto day trip',cat:'side',giver:'c2',reward:250,due:addDays(12),notes:'Train or drive. Pick a show.',done:false,lat:43.6532,lon:-79.3832}
+];
+const DEF_PLACES=()=>SAMPLE().filter(i=>i.kind==='place');
+
+let items=[],unsaved=new Set(),sample=false,ready=false,mode='local',col=null,sel=null,tab='m',view='list',placing=null,draft=null,q='',gps=null,watch=null,gpsTried=false;
+const $=id=>document.getElementById(id);
+const svg=$('map'),rsvg=$('radar');
+const byId=id=>items.find(i=>i.id===id);
+const settings=()=>byId('settings')||{id:'settings',kind:'settings',base:0,log:[],here:'',gps:false};
+
+/* ---------- world drawing ---------- */
+function world(){
+  const ns='vector-effect="non-scaling-stroke"';
+  let g=`<rect x="-3000" y="-3000" width="${W+6000}" height="${H+6000}" fill="#1a1d22"/>`;
+  for(const c of CITIES){const[x,y]=P(c[1],c[2]);g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${c[4]}" fill="${c[5]?'#22252a':'#272c33'}"/>`}
+  const grid=(la,lo,dla,dlo,st)=>{let s='';for(let a=la-dla;a<=la+dla;a+=st)s+=`<path d="${poly([[a,lo-dlo],[a,lo+dlo]],false)}"/>`;for(let o=lo-dlo;o<=lo+dlo;o+=st*1.35)s+=`<path d="${poly([[la-dla,o],[la+dla,o]],false)}"/>`;return s};
+  g+=`<g class="near" stroke="#323840" stroke-width="1.5" ${ns}>${grid(42.99,-81.25,.07,.12,.006)}${grid(43.46,-79.70,.05,.08,.005)}${grid(43.70,-79.42,.1,.2,.008)}</g>`;
+  const[wx,wy]=P(43.0096,-81.2737);
+  g+=`<ellipse class="near" cx="${wx}" cy="${wy}" rx="3.2" ry="2.6" fill="#33264d" stroke="#6a4ca8" stroke-width="1" ${ns}/>`;
+  g+=`<path d="${poly(L_HURON)}" fill="#10253a" stroke="#3a4a57" stroke-width="2" ${ns}/><path d="${poly(L_MANI)}" fill="#1a1d22" stroke="#3a4a57" stroke-width="2" ${ns}/>`;
+  for(const l of [L_ONT,L_ERIE,L_STC,L_SIM])g+=`<path d="${poly(l)}" fill="#10253a" stroke="#3a4a57" stroke-width="2" ${ns}/>`;
+  for(const r of RIVERS)g+=`<path d="${poly(r,false)}" fill="none" stroke="#10253a" stroke-width="5" stroke-linecap="round" ${ns}/>`;
+  for(const r of NEAR_RIVERS)g+=`<path class="near" d="${poly(r,false)}" fill="none" stroke="#1d3d5a" stroke-width="4" stroke-linecap="round" ${ns}/>`;
+  for(const[,pts]of HWY)g+=`<path d="${poly(pts,false)}" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="6" stroke-linejoin="round" ${ns}/>`;
+  for(const[,pts]of HWY)g+=`<path d="${poly(pts,false)}" fill="none" stroke="#c8a24a" stroke-width="3" stroke-linejoin="round" ${ns}/>`;
+  $('world').innerHTML=g;
+}
+function labels(){
+  const s=k(),lvl=vb.w>1300?1:vb.w>300?2:3;let o='';
+  const txt=(t,x,y,size,fill,anchor='middle')=>`<text x="${x}" y="${y}" font-size="${size*s}" fill="${fill}" text-anchor="${anchor}" stroke="#000" stroke-opacity=".75" stroke-width="${4*s}" paint-order="stroke" font-family="Barlow Condensed,sans-serif" font-weight="700">${esc(t)}</text>`;
+  for(const[t,la,lo,lv]of WATER_LBL){if((lv||1)>lvl)continue;const[x,y]=P(la,lo);o+=`<text x="${x}" y="${y}" font-size="${(t.length>9?17:16)*s}" fill="#5f87a8" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-style="italic" font-weight="600" letter-spacing="${2*s}">${esc(t)}</text>`}
+  for(const c of CITIES){if(c[3]>lvl)continue;const[x,y]=P(c[1],c[2]);o+=txt(c[0],x,y-(c[4]>8&&lvl===1?c[4]+4*s:7*s),c[3]===1?15:13,c[5]?'#8a8f97':'#e8e6df')}
+  if(lvl>1)for(const[t,la,lo]of SHIELDS){const[x,y]=P(la,lo);o+=`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-17" y="-10" width="34" height="20" rx="5" fill="#c8a24a" stroke="#000" stroke-width="2"/><text y="5" text-anchor="middle" font-size="13" font-family="Barlow Condensed,sans-serif" font-weight="700" fill="#111">${t}</text></g>`}
+  if(vb.w<160){const[x,y]=P(43.0096,-81.2737);o+=txt('Western campus',x,y+6+12*s,13,'#c9b2ff')}
+  $('lbl').innerHTML=o;
+}
+
+/* ---------- view box ---------- */
+let vb={x:540,y:880,w:780,h:500},isNear=null;
+const k=()=>vb.w/(svg.clientWidth||1);
+function fit(){const r=svg.getBoundingClientRect();if(!r.width)return;vb.h=vb.w*r.height/r.width;svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);const nr=vb.w<220;if(nr!==isNear){isNear=nr;for(const el of $('world').querySelectorAll('.near'))el.style.display=nr?'':'none'}labels();drawBlips()}
+function zoom(f,cx,cy){const nw=Math.min(2600,Math.max(8,vb.w*f));const r=nw/vb.w;cx??=vb.x+vb.w/2;cy??=vb.y+vb.h/2;vb.x=cx-(cx-vb.x)*r;vb.y=cy-(cy-vb.y)*r;vb.w=nw;fit()}
+function center(x,y,w){if(w)vb.w=w;const r=svg.getBoundingClientRect();vb.h=vb.w*(r.height||1)/(r.width||1);vb.x=x-vb.w/2;vb.y=y-vb.h/2;fit()}
+const centerOn=(p,w)=>{const[x,y]=P(p.lat,p.lon);center(x,y,w)};
+function toWorld(cx,cy){const r=svg.getBoundingClientRect();return{x:vb.x+(cx-r.left)*vb.w/r.width,y:vb.y+(cy-r.top)*vb.h/r.height}}
+
+/* ---------- you ---------- */
+function me(){
+  if(gps)return{...gps,label:'GPS'};
+  const s=settings(),pl=byId(s.here)||items.find(i=>i.kind==='place'&&i.type==='home')||{lat:42.9849,lon:-81.2453,name:'London'};
+  return{lat:pl.lat,lon:pl.lon,label:pl.name};
+}
+function trip(i){const d=km(me(),i);if(d<0.15)return 'You are here';const r=d*1.25,min=d<8?r/30*60:r/85*60;return `${d<10?d.toFixed(1):Math.round(d)} km away · ~${min<60?Math.max(1,Math.round(min))+' min':Math.floor(min/60)+' h '+pad(Math.round(min%60))+' min'} drive`}
+
+/* ---------- blips ---------- */
+const label=m=>{const g=byId(m.giver);return g?g.name[0].toUpperCase():CATS[m.cat]?.l||'?'};
+const has=i=>typeof i.lat==='number'&&typeof i.lon==='number';
+function glyph(i,radar){
+  if(i.kind==='mission'){const c=CATS[i.cat]||CATS.side;return `<circle r="17" fill="#000" opacity=".55" cy="3"/><circle r="16" fill="${c.c}" stroke="#000" stroke-width="3"/>${radar?'':`<text y="7" text-anchor="middle" font-family="Anton,sans-serif" font-size="19" fill="#111">${esc(label(i))}</text>`}`}
+  if(i.kind==='contact')return `<path d="M0 -16 L14 0 L0 16 L-14 0Z" fill="#000" opacity=".5" transform="translate(0 3)"/><path d="M0 -16 L14 0 L0 16 L-14 0Z" fill="#e9ecef" stroke="#000" stroke-width="3"/>${radar?'':`<text y="6" text-anchor="middle" font-family="Anton,sans-serif" font-size="15" fill="#111">${esc((i.name||'?')[0].toUpperCase())}</text>`}`;
+  const t=PT[i.type]||PT.other;
+  const inner=i.type==='home'?'<path d="M0 -10 L10 -1 L7 -1 L7 9 L-7 9 L-7 -1 L-10 -1Z" fill="#111"/>':i.type==='school'?'<path d="M-11 -3 L0 -9 L11 -3 L0 3Z M-6 0 L-6 6 Q0 10 6 6 L6 0 L0 3Z" fill="#111"/>':`<text y="7" text-anchor="middle" font-family="Anton,sans-serif" font-size="18" fill="#111">${esc((i.name||'?')[0].toUpperCase())}</text>`;
+  return `<rect x="-17" y="-14" width="34" height="34" rx="9" fill="#000" opacity=".5"/><rect x="-17" y="-17" width="34" height="34" rx="9" fill="${t.c}" stroke="#000" stroke-width="3"/>${radar?(i.type==='home'||i.type==='school'?inner:''):inner}`;
+}
+function blipSVG(s,radar){
+  let out='';
+  const order={place:0,contact:1,mission:2};
+  const list=items.filter(i=>has(i)&&(i.kind==='place'||i.kind==='contact'||(i.kind==='mission'&&!i.done))).sort((a,b)=>order[a.kind]-order[b.kind]);
+  for(const i of list){const on=i.id===sel,[x,y]=P(i.lat,i.lon);
+    out+=`<g class="blip" data-id="${esc(i.id)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s*(on?1.35:1)})" style="cursor:pointer">${on?'<circle r="25" fill="none" stroke="#fff" stroke-width="3"/>':''}${glyph(i,radar)}</g>`}
+  const m=me(),[x,y]=P(m.lat,m.lon);
+  out+=`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s})" pointer-events="none">${gps?`<circle r="30" fill="#4aa3ff" opacity=".18"/>`:''}<circle r="24" fill="#fff" opacity=".14"/><path d="M0 -18 L13 14 L0 7 L-13 14Z" fill="#fff" stroke="#000" stroke-width="3"/></g>`;
+  return out;
+}
+function routeD(){const t=byId(sel);if(!t||!has(t))return '';const m=me(),[x1,y1]=P(m.lat,m.lon),[x2,y2]=P(t.lat,t.lon);const mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x1,dy=y2-y1;return `M${x1} ${y1} Q${mx-dy*.12} ${my+dx*.12} ${x2} ${y2}`}
+function drawBlips(){
+  const s=Math.max(.0001,k()*1.05),d=routeD();
+  $('route').innerHTML=d?`<path d="${d}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="12" vector-effect="non-scaling-stroke" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#b14fff" stroke-width="7" vector-effect="non-scaling-stroke" stroke-linecap="round"/>`:'';
+  $('blips').innerHTML=blipSVG(s,false);
+  const m=me(),[mx,my]=P(m.lat,m.lon),t=byId(sel);
+  let span=26,cx=mx,cy=my;
+  if(t&&has(t)){const[tx,ty]=P(t.lat,t.lon);span=Math.min(1400,Math.max(26,Math.hypot(tx-mx,ty-my)*1.35));cx=(mx+tx)/2;cy=(my+ty)/2}
+  rsvg.setAttribute('viewBox',`${cx-span/2} ${cy-span/2} ${span} ${span}`);
+  $('rroute').innerHTML=d?`<path d="${d}" fill="none" stroke="#b14fff" stroke-width="4" vector-effect="non-scaling-stroke"/>`:'';
+  $('rblips').innerHTML=blipSVG(span/170*.5,true);
+}
+
+/* ---------- HUD ---------- */
+const earned=()=>items.filter(i=>i.kind==='mission'&&i.done).reduce((a,m)=>a+num(m.reward),0);
+const cash=()=>num(settings().base)+earned();
+function hud(){
+  $('cash').textContent=money(cash());
+  const od=Math.min(5,items.filter(i=>i.kind==='mission'&&!i.done&&i.due&&i.due<today()).length);
+  $('stars').innerHTML='<b>'+'★'.repeat(od)+'</b>'+'★'.repeat(5-od);
+  const d=new Date(),t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  $('clock').textContent=d.toLocaleDateString(undefined,{weekday:'long'})+' '+t+' · '+(gps?'GPS':me().label);$('ptime').textContent=t;
+  $('gps').setAttribute('aria-pressed',!!watch);
+}
+
+/* ---------- phone ---------- */
+const dot=i=>i.kind==='mission'?`<span class="dot" style="background:${(CATS[i.cat]||CATS.side).c}">${esc(label(i))}</span>`:i.kind==='place'?`<span class="dot sq" style="background:${(PT[i.type]||PT.other).c}">${esc((i.name||'?')[0].toUpperCase())}</span>`:`<span class="dot" style="background:#e9ecef">${esc((i.name||'?')[0].toUpperCase())}</span>`;
+function dueTxt(m){if(m.done)return 'Passed';if(!m.due)return 'No deadline';const t=today();return m.due<t?'Overdue · '+fmtDate(m.due):m.due===t?'Due today':'Due '+fmtDate(m.due)}
+function sinceTxt(s){if(!s)return 'Never logged';const[y,m,d]=s.split('-').map(Number);const n=Math.round((new Date().setHours(0,0,0,0)-new Date(y,m-1,d))/864e5);return n<=0?'Talked today':n===1?'Talked yesterday':'Talked '+n+' days ago'}
+const amtInput=i=>`<label class="amt" title="Reward">$<input type="number" inputmode="numeric" step="10" data-rid="${esc(i.id)}" value="${num(i.reward)}" aria-label="Reward for ${esc(i.title)}"></label>`;
+function row(i){
+  const sub=i.kind==='mission'?esc(dueTxt(i))+(byId(i.giver)?' · '+esc(byId(i.giver).name):''):i.kind==='place'?esc((PT[i.type]||PT.other).n)+(settings().here===i.id&&!gps?' · You are here':''):esc(i.role||'')+' · '+esc(sinceTxt(i.last));
+  return `<div class="row${i.id===sel?' sel':''}${i.done?' done':''}"><button class="open" data-act="open" data-id="${esc(i.id)}">${dot(i)}<span><span class="t">${esc(i.title||i.name)}</span><small>${sub}</small></span></button>${i.kind==='mission'?amtInput(i):''}</div>`;
+}
+function list(){
+  const match=i=>!q||[i.title,i.name,i.notes,i.note,i.role].some(v=>String(v||'').toLowerCase().includes(q));
+  const nm={m:'missions',c:'contacts',p:'places'}[tab];
+  let h=`<input class="search" id="q" type="search" placeholder="Search ${nm}" value="${esc(q)}" aria-label="Search ${nm}">`;
+  if(tab==='m'){
+    const ms=items.filter(i=>i.kind==='mission'&&match(i));
+    const act=ms.filter(m=>!m.done).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1),dn=ms.filter(m=>m.done);
+    const pot=act.reduce((a,m)=>a+num(m.reward),0);
+    h+=`<div class="sec">Active · ${act.length} · ${money(pot)} on the table</div>`+(act.map(row).join('')||'<div class="empty">No active missions. Free roam.</div>');
+    if(dn.length)h+=`<div class="sec">Passed · ${dn.length}</div>`+dn.map(row).join('');
+    h+=`<button class="add" data-act="new" data-k="mission" ${ready?'':'disabled'}>+ New mission · tap the map to place it</button><p class="note">Edit any reward in its green box. Tap your cash to adjust the wallet.</p>`;
+  }else if(tab==='c'){
+    const cs=items.filter(i=>i.kind==='contact'&&match(i)).sort((a,b)=>a.name.localeCompare(b.name));
+    h+=cs.map(row).join('')||'<div class="empty">No contacts yet.</div>';
+    h+=`<button class="add" data-act="new" data-k="contact" ${ready?'':'disabled'}>+ New contact · tap the map to place them</button>`;
+  }else{
+    const ps=items.filter(i=>i.kind==='place'&&match(i));
+    h+=ps.map(row).join('')||'<div class="empty">No places yet.</div>';
+    h+=`<div class="sec">Backup</div><div class="acts" style="margin-top:4px"><button class="btn" data-act="copybk">Copy backup</button><button class="btn" data-act="restore">Restore backup</button></div><p class="note">Copy a backup to Notes now and then, and use it to move your save between devices.</p>`;
+    h+=`<button class="add" data-act="new" data-k="place" ${ready?'':'disabled'}>+ New place · tap the map to drop it</button><p class="note">Zoom in close, then use Move blip on a place to put it on the exact street.</p>`;
+  }
+  if(sample)h+=`<p class="note">This is a sample save file. Your first change replaces it with yours.</p>`;
+  return h;
+}
+function card(i){
+  const where=nearCity(i),tr=`<p class="trip">${esc(trip(i))}${where?' · near '+esc(where):''}</p>`;
+  if(i.kind==='mission'){const c=CATS[i.cat]||CATS.side,g=byId(i.giver);
+    return `<button class="back" data-act="back">‹ Missions</button><div class="card">${dot(i)}<h3>${esc(i.title)}</h3>
+    <div class="meta"><span class="chip" style="color:${c.c}">${c.n}</span><span class="chip">${esc(dueTxt(i))}</span>${g?`<span class="chip">From ${esc(g.name)}</span>`:''}</div>
+    ${tr}${i.notes?`<p>${esc(i.notes)}</p>`:''}
+    <div class="sec">Reward</div><div class="stepper"><button class="btn" data-act="rw" data-v="-50">−50</button>${amtInput(i)}<button class="btn" data-act="rw" data-v="50">+50</button></div>
+    <div class="acts">${i.done?`<button class="btn pri" data-act="undo-done">Replay mission</button>`:`<button class="btn pri" data-act="done">Complete mission · ${money(num(i.reward))}</button>`}
+    <button class="btn" data-act="edit">Edit</button><button class="btn" data-act="move">Move blip</button>
+    ${g?`<button class="btn" data-act="open" data-id="${esc(g.id)}">Open ${esc(g.name)}</button>`:''}<button class="btn warn" data-act="del">Delete</button></div></div>`;
+  }
+  if(i.kind==='place'){const t=PT[i.type]||PT.other,here=settings().here===i.id&&!gps;
+    const nearby=items.filter(m=>m.kind==='mission'&&!m.done&&has(m)&&km(m,i)<1.5);
+    return `<button class="back" data-act="back">‹ Places</button><div class="card">${dot(i)}<h3>${esc(i.name)}</h3>
+    <div class="meta"><span class="chip" style="color:${t.c}">${t.n}</span>${here?'<span class="chip">You are here</span>':''}</div>${tr}${i.note?`<p>${esc(i.note)}</p>`:''}
+    <div class="acts">${here?'':`<button class="btn pri" data-act="here">I'm here</button>`}<button class="btn" data-act="zoomto">Zoom in</button><button class="btn" data-act="move">Move blip</button><button class="btn" data-act="edit">Edit</button><button class="btn warn" data-act="del">Delete</button></div>
+    ${nearby.length?`<div class="sec">Missions here</div>`+nearby.map(row).join(''):''}</div>`;
+  }
+  const ms=items.filter(m=>m.kind==='mission'&&m.giver===i.id),tel=String(i.phone||'').replace(/[^\d+]/g,'');
+  return `<button class="back" data-act="back">‹ Contacts</button><div class="card">${dot(i)}<h3>${esc(i.name)}</h3>
+  <div class="meta"><span class="chip">${esc(i.role||'Contact')}</span><span class="chip">${esc(sinceTxt(i.last))}</span></div>
+  ${tr}${i.phone?`<p>${esc(i.phone)}</p>`:''}${i.note?`<p>${esc(i.note)}</p>`:''}
+  <div class="acts">${tel?`<a class="btn pri" href="tel:${esc(tel)}">Call ${esc(i.name)}</a>`:''}
+  <button class="btn" data-act="talked">Talked today</button><button class="btn" data-act="givejob">Give a mission</button>
+  <button class="btn" data-act="edit">Edit</button><button class="btn" data-act="move">Move blip</button><button class="btn warn" data-act="del">Delete</button></div>
+  ${ms.length?`<div class="sec">Missions from ${esc(i.name)}</div>`+ms.map(row).join(''):''}</div>`;
+}
+function wallet(){
+  const s=settings(),e=earned();
+  return `<button class="back" data-act="back">‹ Back</button><div class="card"><h3>Wallet</h3><div class="big">${money(cash())}</div>
+  <p class="note" style="margin:0">${money(e)} from passed missions · ${money(num(s.base))} from adjustments</p>
+  <div class="quick">${[-100,-50,-20,20,50,100].map(v=>`<button class="btn ${v>0?'cashb':'warn'}" data-act="adj" data-v="${v}">${v>0?'+':'−'}$${Math.abs(v)}</button>`).join('')}</div>
+  <form id="wf"><div class="two"><div><label for="wa">Amount ($)</label><input id="wa" name="amt" type="number" inputmode="numeric" placeholder="250"></div><div><label for="wn">For</label><input id="wn" name="note" maxlength="40" placeholder="Paycheque"></div></div>
+  <div class="acts"><button class="btn cashb" type="submit" name="dir" value="1">Add cash</button><button class="btn warn" type="submit" name="dir" value="-1">Spend</button></div></form>
+  <form id="sf"><label for="sb">Set balance to exactly ($)</label><div class="stepper" style="grid-template-columns:minmax(0,1fr) auto;margin:0"><input id="sb" name="to" type="number" inputmode="numeric" value="${cash()}"><button class="btn" type="submit">Set</button></div></form>
+  ${(s.log||[]).length?`<div class="sec">History</div><ul class="log">${s.log.map(l=>`<li><span>${esc(fmtDate(l.d))} · ${esc(l.n||'Adjustment')}</span><b style="color:${num(l.a)<0?'var(--r)':'var(--g)'}">${num(l.a)<0?'−':'+'}${money(Math.abs(num(l.a)))}</b></li>`).join('')}</ul>`:''}</div>`;
+}
+let bkText='',armed=false;
+function restoreView(){armed=false;return `<button class="back" data-act="back">‹ Back</button><div class="card"><h3>Backup</h3><p class="note" style="margin:6px 0 0">Paste a backup to replace everything on this device, or copy the text below to keep one.</p><form onsubmit="return false"><label for="bk">Backup text</label><textarea id="bk" style="min-height:160px;font-size:13px">${esc(bkText)}</textarea></form><div class="acts"><button class="btn pri" data-act="dorestore">Restore this backup</button></div></div>`}
+function form(d){
+  const back='<button class="back" data-act="back">‹ Cancel</button>',hd=t=>`<h3 style="font:400 26px Anton,sans-serif;margin:4px 0">${byId(d.id)?'Edit '+t:'New '+t}</h3>`;
+  if(d.kind==='mission')return back+`<form id="f">${hd('mission')}
+  <label for="ft">Objective</label><input id="ft" name="title" required maxlength="80" value="${esc(d.title)}" placeholder="Run a 5K">
+  <div class="two"><div><label for="fc">Type</label><select id="fc" name="cat">${Object.entries(CATS).map(([kk,c])=>`<option value="${kk}"${d.cat===kk?' selected':''}>${c.n}</option>`).join('')}</select></div>
+  <div><label for="fr">Reward ($)</label><input id="fr" name="reward" type="number" inputmode="numeric" step="10" value="${esc(d.reward??250)}"></div></div>
+  <div class="two"><div><label for="fd">Deadline</label><input id="fd" name="due" type="date" value="${esc(d.due)}"></div>
+  <div><label for="fg">Given by</label><select id="fg" name="giver"><option value="">Nobody</option>${items.filter(i=>i.kind==='contact').map(c=>`<option value="${esc(c.id)}"${d.giver===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
+  <label for="fn">Briefing</label><textarea id="fn" name="notes" maxlength="600">${esc(d.notes)}</textarea>
+  <div class="acts"><button class="btn pri" type="submit">Save mission</button></div></form>`;
+  if(d.kind==='place')return back+`<form id="f">${hd('place')}
+  <label for="fpn">Name</label><input id="fpn" name="name" required maxlength="40" value="${esc(d.name)}" placeholder="Part-time job">
+  <label for="fpt">Type</label><select id="fpt" name="type">${Object.entries(PT).map(([kk,t])=>`<option value="${kk}"${d.type===kk?' selected':''}>${t.n}</option>`).join('')}</select>
+  <label for="fpo">Notes</label><textarea id="fpo" name="note" maxlength="400">${esc(d.note)}</textarea>
+  <div class="acts"><button class="btn pri" type="submit">Save place</button></div></form>`;
+  return back+`<form id="f">${hd('contact')}
+  <label for="fnm">Name</label><input id="fnm" name="name" required maxlength="40" value="${esc(d.name)}">
+  <div class="two"><div><label for="fro">Role</label><input id="fro" name="role" maxlength="40" value="${esc(d.role)}" placeholder="Mentor"></div>
+  <div><label for="fph">Phone</label><input id="fph" name="phone" type="tel" maxlength="30" value="${esc(d.phone)}"></div></div>
+  <label for="fno">Notes</label><textarea id="fno" name="note" maxlength="600">${esc(d.note)}</textarea>
+  <div class="acts"><button class="btn pri" type="submit">Save contact</button></div></form>`;
+}
+function render(){
+  for(const[id,t]of[['tabM','m'],['tabC','c'],['tabP','p']])$(id).setAttribute('aria-pressed',view!=='wallet'&&tab===t);
+  const cur=byId(sel),hadQ=document.activeElement?.id==='q';
+  $('pbody').innerHTML=view==='wallet'?wallet():view==='restore'?restoreView():view==='form'&&draft?form(draft):view==='card'&&cur?card(cur):list();
+  if(hadQ&&$('q')){$('q').focus();$('q').setSelectionRange(q.length,q.length)}
+  svg.classList.toggle('placing',!!placing);drawBlips();hud();
+}
+
+/* ---------- storage ---------- */
+const LS='lifemode.v1';
+function migrate(i){
+  if(has(i)||typeof i.x!=='number')return i;
+  unsaved.add(i.id);
+  const o={...i,lat:+(43.0+(800-i.y)/1600*.25).toFixed(5),lon:+(-81.25+(i.x-1200)/2400*.4).toFixed(5)};delete o.x;delete o.y;return o;
+}
+function hydrate(arr){
+  unsaved=new Set();
+  if(!arr.length){items=SAMPLE();sample=true;items.forEach(i=>unsaved.add(i.id));return}
+  sample=false;items=arr.map(migrate);
+  if(!items.some(i=>i.kind==='place'))for(const p of DEF_PLACES()){items.push(p);unsaved.add(p.id)}
+  if(!byId('settings')){items.push({id:'settings',kind:'settings',base:0,log:[],here:'p2',gps:false});unsaved.add('settings')}
+}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(items))}catch(e){}}
+async function commit(changed,removed){
+  const extra=items.filter(i=>unsaved.has(i.id)&&!changed.some(c=>c.id===i.id));
+  unsaved.clear();sample=false;
+  const all=[...changed,...extra];
+  if(mode==='db'){try{for(const i of all)await col.doc(i.id).set(JSON.parse(JSON.stringify(i)));for(const id of removed||[])await col.doc(id).delete()}catch(e){toast('Could not save. Check your connection.')}}
+  else saveLocal();
+}
+function upsert(i){const n=items.findIndex(x=>x.id===i.id);if(n<0)items.push(i);else items[n]=i;commit([i]);}
+function afterLoad(){if(!gpsTried&&settings().gps){gpsTried=true;gpsOn(false)}}
+function startLocal(why){
+  mode='local';let a=null;try{a=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
+  hydrate(Array.isArray(a)?a:[]);ready=true;$('sync').textContent=why||'Saved on this device';render();afterLoad();
+}
+async function boot(){
+  if(!window.claude?.use){startLocal();return}
+  const timer=setTimeout(()=>{if(!ready)startLocal('Offline · this device only')},10000);
+  try{
+    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    if(!db||!user){clearTimeout(timer);if(!ready)startLocal();return}
+    const id=await user.id();
+    col=db.collection('data/users/'+id);
+    col.onSnapshot(snap=>{
+      if(snap.metadata?.fromCache&&!snap.docs.length)return;
+      clearTimeout(timer);
+      const arr=snap.docs.map(d=>({...d.data()}));
+      if(mode!=='db'){mode='db';ready=true;$('sync').textContent='Synced to your account'}
+      if(arr.length||!sample)hydrate(arr);
+      if(sel&&!byId(sel)){sel=null;if(view==='card')view='list'}
+      render();afterLoad();
+    },()=>{clearTimeout(timer);if(!ready)startLocal('Offline · this device only')});
+  }catch(e){clearTimeout(timer);if(!ready)startLocal()}
+}
+
+/* ---------- GPS ---------- */
+function gpsOff(){if(watch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watch);watch=null;gps=null}
+function gpsOn(loud){
+  if(!navigator.geolocation){if(loud)toast('This browser has no GPS.');return}
+  let first=true;
+  try{watch=navigator.geolocation.watchPosition(p=>{gps={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5)};if(first){first=false;centerOn(gps,Math.min(vb.w,40));if(loud)toast('GPS locked')}render()},
+    err=>{gpsOff();render();if(loud)toast(err.code===1?'Location is blocked here. Inside Claude, open Places and tap I’m here.':'Could not get a GPS fix. Try again outside.')},
+    {enableHighAccuracy:true,maximumAge:15000,timeout:20000})}catch(e){gpsOff();if(loud)toast('Location is blocked here.')}
+  hud();
+}
+$('gps').onclick=()=>{const s=settings();if(watch!==null){gpsOff();if(ready)upsert({...s,gps:false});toast('GPS off · using '+me().label);render()}else{gpsOn(true);if(ready&&!s.gps)upsert({...s,gps:true})}};
+
+/* ---------- interactions ---------- */
+let tt;function toast(m,btn,fn){$('tmsg').textContent=m;const b=$('tbtn');b.hidden=!btn;b.textContent=btn||'';b.onclick=()=>{fn&&fn();$('toast').classList.remove('on')};$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),5000)}
+function openItem(id,go){const i=byId(id);if(!i)return;sel=id;tab={mission:'m',contact:'c',place:'p'}[i.kind]||'m';view='card';render();if(go&&has(i))centerOn(i)}
+function passed(m){$('ptxt').textContent=m.title+'  '+money(num(m.reward));const p=$('passed');p.classList.remove('on');void p.offsetWidth;p.classList.add('on');setTimeout(()=>p.classList.remove('on'),2600)}
+function adjust(v,note){if(!v)return;const s=settings();upsert({...s,base:num(s.base)+v,log:[{d:today(),a:v,n:note||''},...(s.log||[])].slice(0,40)});render();toast((v>0?'+':'−')+money(Math.abs(v))+' · cash '+money(cash()))}
+function setTab(t){tab=t;view='list';sel=null;q='';render()}
+$('tabM').onclick=()=>setTab('m');$('tabC').onclick=()=>setTab('c');$('tabP').onclick=()=>setTab('p');
+$('cash').onclick=()=>{view='wallet';render()};
+$('pbody').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.toLowerCase();render()}});
+$('pbody').addEventListener('change',e=>{const id=e.target.dataset?.rid;if(!id)return;const m=byId(id);if(!m)return;const v=num(e.target.value);if(v!==num(m.reward)){upsert({...m,reward:v});render()}});
+$('pbody').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.rid)e.target.blur()});
+$('pbody').addEventListener('submit',e=>{
+  e.preventDefault();const f=new FormData(e.target);
+  if(e.target.id==='wf'){const v=Math.abs(num(f.get('amt'))),dir=+(e.submitter?.value||1);if(!v){toast('Enter an amount first');return}adjust(v*dir,String(f.get('note')||'').trim()||(dir>0?'Added':'Spent'));return}
+  if(e.target.id==='sf'){adjust(num(f.get('to'))-cash(),'Set balance');return}
+  const o={...draft};for(const[k2,v]of f.entries())o[k2]=String(v).trim();
+  if(o.kind==='mission'){o.reward=num(o.reward);o.done=!!o.done}
+  upsert(o);draft=null;placing=null;openItem(o.id);toast('Saved');
+});
+$('pbody').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,cur=byId(sel);
+  if(a==='open')openItem(b.dataset.id,true);
+  else if(a==='back'){const fromForm=view==='form';draft=null;placing=null;view=fromForm&&cur?'card':'list';if(view==='list')sel=null;render()}
+  else if(a==='new'){placing={kind:b.dataset.k};toast('Tap the map where this goes','Cancel',()=>{placing=null;render()});render()}
+  else if(a==='givejob'&&cur){draft={id:uid(),kind:'mission',cat:'side',giver:cur.id,reward:250,due:addDays(3),lat:cur.lat+.0008,lon:cur.lon+.0012,done:false};view='form';tab='m';render()}
+  else if(a==='edit'&&cur){draft={...cur};view='form';render()}
+  else if(a==='move'&&cur){placing={move:cur.id};toast('Tap the new spot on the map','Cancel',()=>{placing=null;render()});render()}
+  else if(a==='zoomto'&&cur)centerOn(cur,30);
+  else if(a==='here'&&cur){gpsOff();upsert({...settings(),here:cur.id,gps:false});toast('You are at '+cur.name);render()}
+  else if(a==='rw'&&cur){upsert({...cur,reward:Math.max(0,num(cur.reward)+num(b.dataset.v))});render()}
+  else if(a==='adj')adjust(num(b.dataset.v),'Quick adjust');
+  else if(a==='copybk'){const t=JSON.stringify(items.filter(i=>i.id));navigator.clipboard?.writeText(t).then(()=>toast('Backup copied. Paste it into Notes.'),()=>{view='restore';bkText=t;render();toast('Copy the text in the box')})??(view='restore',bkText=t,render())}
+  else if(a==='restore'){view='restore';bkText='';render()}
+  else if(a==='dorestore'){const t=$('bk')?.value||'';let arr;try{arr=JSON.parse(t)}catch(e){toast('That backup text is not valid.');return}
+    if(!Array.isArray(arr)||!arr.length||!arr.every(o=>o&&typeof o.id==='string'&&typeof o.kind==='string')){toast('That backup text is not valid.');return}
+    if(!armed){armed=true;bkText=t;b.textContent='Tap again to replace everything';return}
+    armed=false;const removed=items.map(i=>i.id).filter(id=>!arr.some(o=>o.id===id));unsaved=new Set();items=arr.map(migrate);commit(items.slice(),removed);sel=null;view='list';tab='m';render();toast('Backup restored · '+arr.length+' items')}
+  else if(a==='done'&&cur){upsert({...cur,done:true,doneOn:today()});passed(cur);render()}
+  else if(a==='undo-done'&&cur){upsert({...cur,done:false});render()}
+  else if(a==='talked'&&cur){upsert({...cur,last:today()});toast('Logged. '+cur.name+' respect +1');render()}
+  else if(a==='del'&&cur){const copy={...cur};items=items.filter(i=>i.id!==cur.id);unsaved.delete(cur.id);commit([],[cur.id]);sel=null;view='list';render();
+    toast('Deleted '+(copy.title||copy.name),'Undo',()=>{items.push(copy);commit([copy]);render()})}
+});
+
+/* pan / pinch / tap */
+const pts=new Map();let down=null,moved=0,pinch=0;
+svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){down={t:e.target};moved=0}else{const[p1,p2]=[...pts.values()];pinch=Math.hypot(p1.x-p2.x,p1.y-p2.y)}});
+svg.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);vb.x-=dx*k();vb.y-=dy*k();fit()}
+  else if(pts.size===2){const[p1,p2]=[...pts.values()],dd=Math.hypot(p1.x-p2.x,p1.y-p2.y);if(pinch&&dd){const c=toWorld((p1.x+p2.x)/2,(p1.y+p2.y)/2);zoom(pinch/dd,c.x,c.y)}pinch=dd;moved=99}});
+svg.addEventListener('pointerup',e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(pts.size)return;
+  if(down&&moved<8){const bl=down.t.closest?.('.blip'),w=toWorld(e.clientX,e.clientY),ll=INV(w.x,w.y);
+    if(placing){if(placing.move){const i=byId(placing.move);if(i){upsert({...i,...ll});toast('Blip moved')}placing=null;render()}
+      else{const kd=placing.kind;draft=kd==='mission'?{id:uid(),kind:'mission',cat:'main',reward:250,due:addDays(3),done:false,...ll}:kd==='place'?{id:uid(),kind:'place',type:'other',...ll}:{id:uid(),kind:'contact',last:today(),...ll};placing=null;view='form';tab={mission:'m',contact:'c',place:'p'}[kd];$('toast').classList.remove('on');render();setTimeout(()=>$('f')?.elements[0]?.focus(),50)}}
+    else if(bl)openItem(bl.dataset.id);
+    else if(sel){sel=null;view='list';render()}}
+  down=null});
+svg.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);down=null});
+svg.addEventListener('wheel',e=>{e.preventDefault();const c=toWorld(e.clientX,e.clientY);zoom(e.deltaY>0?1.18:1/1.18,c.x,c.y)},{passive:false});
+$('zin').onclick=()=>zoom(1/1.4);$('zout').onclick=()=>zoom(1.4);$('home').onclick=()=>centerOn(me(),Math.min(vb.w,60));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&placing){placing=null;$('toast').classList.remove('on');render()}});
+
+const ro=new ResizeObserver(fit);ro.observe(svg);
+world();render();fit();setInterval(hud,30000);
+boot();
+if('serviceWorker'in navigator&&location.protocol==='https:'&&window.top===window&&!window.claude){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+}
+</script>
+</body>
+</html>
