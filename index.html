@@ -28,6 +28,9 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 .app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 390px;grid-template-rows:minmax(0,1fr)}
+.app.full{grid-template-columns:minmax(0,1fr)}
+.app.full .phone{display:none}
+.ctl #full{font:700 13px "Barlow Condensed",sans-serif}
 .phone,.screen{min-height:0}
 .mapwrap{position:relative;overflow:hidden;background:#0e1a26}
 #map{position:absolute;inset:0;background:#0e1a26}
@@ -124,6 +127,7 @@ form textarea{min-height:80px;resize:vertical}
 .empty{color:var(--dim);padding:18px 6px;text-align:center}
 @media(max-width:760px){
 .app{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 52%}
+.app.full{grid-template-rows:minmax(0,1fr)}
 .phone{padding:0;border:0;border-top:3px solid #000}
 .screen{border-radius:18px 18px 0 0;box-shadow:none}
 .status{padding-top:10px}
@@ -145,7 +149,7 @@ form textarea{min-height:80px;resize:vertical}
     <div class="radar" aria-hidden="true"><div id="radar"></div></div>
     <button class="fab" id="fab">+ Mission</button>
     <svg class="cross" id="cross" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="#000" stroke-width="6"/><circle cx="22" cy="22" r="12" fill="none" stroke="#f5c518" stroke-width="3"/><path d="M22 0v12M22 32v12M0 22h12M32 22h12" stroke="#000" stroke-width="6"/><path d="M22 1v11M22 32v11M1 22h11M32 22h11" stroke="#f5c518" stroke-width="3"/></svg>
-    <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home" aria-label="Center on you">◎</button><button id="gps" aria-pressed="false" aria-label="GPS tracking">GPS</button></div>
+    <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home" aria-label="Center on you">◎</button><button id="gps" aria-pressed="false" aria-label="GPS tracking">GPS</button><button id="full" aria-pressed="false" aria-label="Full map, hide the phone">Full</button></div>
     <div class="mapmsg" id="mapmsg" hidden>The map could not load. Check your internet connection, then reopen Life Mode.</div>
     <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" hidden></button></div>
     <div class="passed" id="passed"><div><h2>Mission passed!</h2><p id="ptxt"></p></div></div>
@@ -203,7 +207,7 @@ const byId=id=>items.find(i=>i.id===id);
 const settings=()=>byId('settings')||{id:'settings',kind:'settings',base:0,log:[],here:'',gps:false};
 
 /* ---------- map (OpenStreetMap tiles, night styled, no key needed) ---------- */
-const BUILD='Dec 10 · map 3';
+const BUILD='Dec 10 · map 4';
 const OSM='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const SOURCES=[
  {url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',o:{maxZoom:19,attribution:OSM}},
@@ -373,8 +377,12 @@ function placingView(){const mv=placing.move&&byId(placing.move),what=mv?(mv.tit
   <div class="ares">${addrRes===null?'<p class="note">Searching…</p>':addrRes.map((r,n)=>`<button data-act="pick" data-n="${n}">${esc(r.name)}</button>`).join('')||(addrQ&&addrDone?'<p class="note">No match. Try adding the city.</p>':'')}</div>
   <div class="acts"><button class="btn pri" data-act="drop-center">Put it at the crosshair</button><button class="btn" data-act="drop-me">Where I am</button><button class="btn warn" data-act="cancel-place">Cancel</button></div></div>`}
 let addrQ='',addrRes=[],addrDone=false;
-function startPlacing(pl){addrQ='';addrRes=[];addrDone=false;placing=pl;sel=pl.move||null;view='list';$('toast').classList.remove('on');render()}
-function dropAt(ll){const pl=placing;if(!pl)return;placing=null;
+let full=false;try{full=localStorage.getItem('lifemode.full')==='1'}catch(e){}
+function setFull(on){full=!!on;try{localStorage.setItem('lifemode.full',full?'1':'0')}catch(e){}
+  document.querySelector('.app').classList.toggle('full',full);const b=$('full');b.textContent=full?'Phone':'Full';b.setAttribute('aria-pressed',full);b.setAttribute('aria-label',full?'Show the phone':'Full map, hide the phone');
+  setTimeout(()=>{map.invalidateSize();rmap.invalidateSize()},50)}
+function startPlacing(pl){if(full)toast('Tap the map where it goes','Cancel',()=>{placing=null;render()});addrQ='';addrRes=[];addrDone=false;placing=pl;sel=pl.move||null;view='list';$('toast').classList.remove('on');render()}
+function dropAt(ll){const pl=placing;if(!pl)return;placing=null;if(full)setFull(false);$('toast').classList.remove('on');
   if(pl.move){const i=byId(pl.move);if(i){upsert({...i,...ll});toast('Blip moved')}view=i?'card':'list';render();return}
   const kd=pl.kind;draft=kd==='mission'?{id:uid(),kind:'mission',cat:'main',reward:250,due:addDays(3),done:false,...ll}:kd==='place'?{id:uid(),kind:'place',type:'other',...ll}:{id:uid(),kind:'contact',last:today(),...ll};
   view='form';tab={mission:'m',contact:'c',place:'p'}[kd];render();setTimeout(()=>$('f')?.elements[0]?.focus({preventScroll:true}),50)}
@@ -477,12 +485,12 @@ $('gps').onclick=()=>{const s=settings();if(watch!==null){gpsOff();if(ready)upse
 
 /* ---------- interactions ---------- */
 let tt;function toast(m,btn,fn){$('tmsg').textContent=m;const b=$('tbtn');b.hidden=!btn;b.textContent=btn||'';b.onclick=()=>{fn&&fn();$('toast').classList.remove('on')};$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),5000)}
-function openItem(id,go){const i=byId(id);if(!i)return;sel=id;tab={mission:'m',contact:'c',place:'p'}[i.kind]||'m';view='card';render();if(go&&has(i))centerOn(i)}
+function openItem(id,go){const i=byId(id);if(!i)return;if(full)setFull(false);sel=id;tab={mission:'m',contact:'c',place:'p'}[i.kind]||'m';view='card';render();if(go&&has(i))centerOn(i)}
 function passed(m){$('ptxt').textContent=m.title+'  '+money(num(m.reward));const p=$('passed');p.classList.remove('on');void p.offsetWidth;p.classList.add('on');setTimeout(()=>p.classList.remove('on'),2600)}
 function adjust(v,note){if(!v)return;const s=settings();upsert({...s,base:num(s.base)+v,log:[{d:today(),a:v,n:note||''},...(s.log||[])].slice(0,40)});render();toast((v>0?'+':'−')+money(Math.abs(v))+' · cash '+money(cash()))}
 function setTab(t){tab=t;view='list';sel=null;q='';render()}
 $('tabM').onclick=()=>setTab('m');$('tabC').onclick=()=>setTab('c');$('tabP').onclick=()=>setTab('p');
-$('cash').onclick=()=>{view='wallet';render()};
+$('cash').onclick=()=>{if(full)setFull(false);view='wallet';render()};
 $('pbody').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.toLowerCase();render()}else if(draft&&e.target.form?.id==='f'&&e.target.name)draft[e.target.name]=e.target.value});
 $('pbody').addEventListener('change',e=>{const id=e.target.dataset?.rid;if(!id)return;const m=byId(id);if(!m)return;const v=num(e.target.value);if(v!==num(m.reward)){upsert({...m,reward:v});render()}});
 $('pbody').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.rid)e.target.blur()});
@@ -531,6 +539,8 @@ $('pbody').addEventListener('click',e=>{
 map.on('click',e=>{if(placing)dropAt({lat:fix(e.latlng.lat),lon:fix(e.latlng.lng)});else if(sel){sel=null;view='list';render()}});
 $('zin').onclick=()=>map.zoomIn();$('zout').onclick=()=>map.zoomOut();$('home').onclick=()=>centerOn(me());
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&placing){placing=null;render()}});
+$('full').onclick=()=>setFull(!full);
+setFull(full);
 $('fab').onclick=()=>{if(placing){placing=null;render()}else if(ready){tab='m';startPlacing({kind:'mission'})}};
 
 const ro=new ResizeObserver(()=>{map.invalidateSize();rmap.invalidateSize()});ro.observe(mapEl);
