@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Life Mode</title>
-<meta name="claude:search" content="A crime-game style pause map of southern Ontario for real life: Great Lakes, highways and cities drawn as a dark game map, with mission blips for personal objectives, contact blips for important people and place blips for homes and school. Set a purple GPS waypoint, complete missions for a Mission Passed screen, and edit the cash wallet and each mission's reward. Like an open-world game HUD with a radar minimap and wanted stars for overdue tasks.">
+<meta name="claude:search" content="A crime-game style pause map for real life on real streets: a dark night-styled street map, with mission blips for personal objectives, contact blips for important people and place blips for homes and school. Set a purple GPS waypoint, complete missions for a Mission Passed screen, and edit the cash wallet and each mission's reward. Like an open-world game HUD with a radar minimap and wanted stars for overdue tasks.">
 <meta name="theme-color" content="#0b0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Life Mode">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -28,9 +29,17 @@ body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-
 button,input,select,textarea{font:inherit;color:inherit}
 .app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 390px;grid-template-rows:minmax(0,1fr)}
 .phone,.screen{min-height:0}
-.mapwrap{position:relative;overflow:hidden;background:#10253a;touch-action:none}
-#map{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:block}
+.mapwrap{position:relative;overflow:hidden;background:#0e1a26}
+#map{position:absolute;inset:0;background:#0e1a26}
 #map.placing{cursor:crosshair}
+.leaflet-container{font:inherit;background:#0e1a26}
+.tiles{filter:invert(1) hue-rotate(180deg) saturate(1.6) brightness(.95) contrast(.95)}
+.leaflet-control-attribution{background:#000b!important;color:#9aa1aa!important;font-size:10px}
+.leaflet-control-attribution a{color:#c9ccd1!important}
+.blip-ic{background:none;border:0}
+.hud,.title,.radar,.ctl,.fab,.cross,.toast,.passed{z-index:1100}
+.ares{display:grid;gap:6px;margin-top:8px}
+.ares button{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#1b1f25;cursor:pointer;font-size:15px;line-height:1.3}
 .hud{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;text-align:right;font-family:Anton,Impact,sans-serif;text-shadow:0 2px 0 #000,0 0 6px #000;display:flex;flex-direction:column;align-items:flex-end}
 .cash{font:400 clamp(28px,4vw,40px)/1 Anton,Impact,sans-serif;color:var(--g);background:none;border:0;padding:2px 0;cursor:pointer;text-shadow:inherit}
 .cash:hover{color:#9ff09f}
@@ -40,14 +49,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .title{position:absolute;top:max(14px,env(safe-area-inset-top));left:16px;pointer-events:none}
 .title h1{margin:0;font:400 clamp(30px,4vw,44px)/1 Anton,Impact,sans-serif;color:#fff;text-shadow:3px 3px 0 #000;transform:rotate(-2deg);transform-origin:left}
 .title p{margin:6px 0 0;font:600 14px "Barlow Condensed",sans-serif;color:var(--dim);text-shadow:0 1px 2px #000}
-.radar{position:absolute;left:16px;bottom:max(16px,env(safe-area-inset-bottom));width:170px;height:170px;border-radius:50%;overflow:hidden;border:4px solid #0b0d10;box-shadow:0 0 0 2px #2b3038,0 6px 18px #000a;background:#10253a;pointer-events:none}
-.radar svg{width:100%;height:100%;display:block}
+.radar{position:absolute;left:16px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 20px);width:170px;height:170px;border-radius:50%;overflow:hidden;border:4px solid #0b0d10;box-shadow:0 0 0 2px #2b3038,0 6px 18px #000a;background:#10253a;pointer-events:none}
+#radar{width:100%;height:100%;background:#0e1a26}
+#radar .leaflet-control-container{display:none}
 .fab{position:absolute;left:16px;top:calc(max(14px,env(safe-area-inset-top)) + 84px);height:44px;padding:0 16px;border-radius:22px;border:2px solid #000;background:var(--y);color:#111;font:400 18px Anton,sans-serif;cursor:pointer;box-shadow:0 3px 0 #000}
 .fab.on{background:#fff}
 .cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;display:none}
 .cross.on{display:block}
 .placing h3{margin:6px 0 4px;font:400 28px/1.05 Anton,sans-serif}
-.ctl{position:absolute;right:16px;bottom:max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.ctl{position:absolute;right:16px;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 20px);display:flex;flex-direction:column;gap:8px}
 .ctl button{width:44px;height:44px;border-radius:10px;border:1px solid #3a404a;background:#0d0f12d9;font:400 20px Anton,sans-serif;cursor:pointer}
 .ctl button:hover,.ctl button[aria-pressed=true]{border-color:var(--y);color:var(--y)}
 .ctl #gps{font:700 13px "Barlow Condensed",sans-serif}
@@ -127,16 +137,10 @@ form textarea{min-height:80px;resize:vertical}
 <body>
 <div class="app">
   <div class="mapwrap" id="wrap">
-    <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Map of southern Ontario with mission, contact and place blips">
-      <defs><g id="world"></g></defs>
-      <use href="#world"/>
-      <g id="lbl" pointer-events="none"></g>
-      <g id="route" pointer-events="none"></g>
-      <g id="blips"></g>
-    </svg>
-    <div class="title"><h1>Life Mode</h1><p>Southern Ontario · drag, pinch or scroll · tap a blip</p></div>
+    <div id="map" aria-label="Street map with mission, contact and place blips"></div>
+    <div class="title"><h1>Life Mode</h1><p>Drag, pinch or scroll · tap a blip</p></div>
     <div class="hud"><button class="cash" id="cash" title="Open wallet">$0</button><div class="stars" id="stars" title="Wanted level: overdue missions"></div><div class="clock" id="clock"></div></div>
-    <div class="radar" aria-hidden="true"><svg id="radar" xmlns="http://www.w3.org/2000/svg"><use href="#world"/><g id="rroute"></g><g id="rblips"></g></svg></div>
+    <div class="radar" aria-hidden="true"><div id="radar"></div></div>
     <button class="fab" id="fab">+ Mission</button>
     <svg class="cross" id="cross" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="#000" stroke-width="6"/><circle cx="22" cy="22" r="12" fill="none" stroke="#f5c518" stroke-width="3"/><path d="M22 0v12M22 32v12M0 22h12M32 22h12" stroke="#000" stroke-width="6"/><path d="M22 1v11M22 32v11M1 22h11M32 22h11" stroke="#f5c518" stroke-width="3"/></svg>
     <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home" aria-label="Center on you">◎</button><button id="gps" aria-pressed="false" aria-label="GPS tracking">GPS</button></div>
@@ -149,34 +153,13 @@ form textarea{min-height:80px;resize:vertical}
     <div class="body" id="pbody"></div>
   </div></div>
 </div>
+<script src="leaflet.js"></script>
 <script>
 {
-/* ---------- geography (lat, lon) ---------- */
-const LON0=-83.6,LON1=-75.4,LAT1=46.1,LAT0=41.7,SC=400,CK=Math.cos(43.5*Math.PI/180);
-const W=(LON1-LON0)*CK*SC,H=(LAT1-LAT0)*SC;
-const P=(la,lo)=>[(lo-LON0)*CK*SC,(LAT1-la)*SC];
-const INV=(x,y)=>({lat:+(LAT1-y/SC).toFixed(5),lon:+(LON0+x/(CK*SC)).toFixed(5)});
-const poly=(a,close=true)=>'M'+a.map(([la,lo])=>P(la,lo).map(n=>n.toFixed(1)).join(' ')).join(' L')+(close?'Z':'');
-const L_ONT=[[43.28,-79.80],[43.32,-79.78],[43.40,-79.70],[43.44,-79.67],[43.50,-79.62],[43.55,-79.58],[43.59,-79.50],[43.63,-79.40],[43.66,-79.30],[43.70,-79.22],[43.77,-79.12],[43.81,-79.03],[43.86,-78.85],[43.88,-78.65],[43.92,-78.45],[43.94,-78.30],[43.95,-78.17],[43.99,-77.90],[44.00,-77.72],[43.93,-77.55],[43.88,-77.30],[43.93,-77.10],[44.05,-76.90],[44.13,-76.70],[44.22,-76.50],[44.20,-76.35],[44.10,-76.28],[44.05,-76.20],[43.95,-76.12],[43.80,-76.22],[43.60,-76.20],[43.46,-76.51],[43.30,-76.80],[43.27,-77.00],[43.27,-77.35],[43.26,-77.60],[43.33,-77.80],[43.37,-78.00],[43.37,-78.40],[43.34,-78.72],[43.30,-78.90],[43.26,-79.07],[43.20,-79.27],[43.20,-79.56],[43.23,-79.72]];
-const L_ERIE=[[42.90,-78.92],[42.88,-79.25],[42.85,-79.60],[42.80,-80.07],[42.70,-80.10],[42.56,-80.05],[42.58,-80.30],[42.64,-80.45],[42.64,-80.80],[42.66,-81.21],[42.58,-81.50],[42.45,-81.75],[42.26,-81.92],[42.15,-82.20],[41.91,-82.51],[42.03,-82.60],[42.03,-82.74],[42.05,-82.95],[42.10,-83.11],[42.03,-83.18],[41.85,-83.35],[41.70,-83.45],[41.60,-83.20],[41.50,-82.80],[41.45,-82.60],[41.40,-82.30],[41.45,-82.00],[41.50,-81.70],[41.70,-81.30],[41.90,-80.80],[42.00,-80.40],[42.13,-80.08],[42.30,-79.70],[42.48,-79.33],[42.65,-79.10],[42.82,-78.90]];
-const L_HURON=[[43.00,-82.42],[43.10,-82.05],[43.20,-81.85],[43.31,-81.76],[43.50,-81.72],[43.74,-81.72],[44.00,-81.70],[44.18,-81.64],[44.44,-81.39],[44.50,-81.37],[44.70,-81.32],[44.90,-81.42],[45.10,-81.55],[45.25,-81.66],[45.20,-81.45],[45.05,-81.30],[44.99,-81.25],[44.85,-81.20],[44.74,-81.14],[44.62,-81.00],[44.58,-80.94],[44.65,-80.75],[44.61,-80.59],[44.52,-80.35],[44.50,-80.22],[44.52,-80.02],[44.62,-79.95],[44.75,-79.88],[44.80,-79.95],[44.87,-79.82],[45.05,-79.95],[45.34,-80.04],[45.55,-80.30],[45.77,-80.55],[45.95,-80.90],[46.05,-81.30],[46.20,-81.60],[46.50,-81.60],[46.50,-84.20],[45.80,-84.20],[45.30,-83.40],[44.90,-83.30],[44.50,-83.30],[44.05,-83.00],[43.85,-82.65],[43.50,-82.55],[43.27,-82.53]];
-const L_MANI=[[45.95,-83.05],[45.80,-82.70],[45.70,-82.30],[45.62,-81.95],[45.75,-81.70],[45.95,-81.75],[46.05,-82.20],[46.10,-82.70]];
-const L_STC=[[42.58,-82.55],[42.45,-82.42],[42.33,-82.48],[42.31,-82.70],[42.35,-82.92],[42.48,-82.90],[42.60,-82.75]];
-const L_SIM=[[44.38,-79.69],[44.40,-79.55],[44.47,-79.47],[44.55,-79.30],[44.45,-79.20],[44.30,-79.25],[44.22,-79.40],[44.22,-79.50],[44.33,-79.45],[44.36,-79.58]];
-const RIVERS=[[[43.00,-82.42],[42.80,-82.48],[42.58,-82.55]],[[42.34,-82.93],[42.31,-83.05],[42.20,-83.13],[42.05,-83.15]],[[43.26,-79.07],[43.10,-79.05],[42.90,-78.92]],[[44.20,-76.35],[44.35,-75.95],[44.59,-75.68],[44.75,-75.45],[45.00,-74.90]],[[45.80,-76.80],[45.50,-76.30],[45.45,-75.90],[45.45,-75.70],[45.55,-75.30],[45.60,-74.90]]];
-const NEAR_RIVERS=[[[43.06,-81.22],[43.03,-81.255],[43.012,-81.27],[43.005,-81.268],[42.995,-81.262],[42.984,-81.257],[42.97,-81.29],[42.95,-81.33],[42.92,-81.40]],[[42.984,-81.257],[42.975,-81.24],[42.98,-81.20],[42.985,-81.15]],[[43.44,-79.67],[43.47,-79.70],[43.52,-79.73],[43.56,-79.77]]];
-const HWY=[['401',[[42.27,-82.98],[42.26,-82.43],[42.38,-82.20],[42.65,-81.65],[42.93,-81.20],[43.10,-80.75],[43.40,-80.33],[43.52,-79.88],[43.63,-79.62],[43.72,-79.45],[43.78,-79.20],[43.92,-78.85],[43.97,-78.30],[44.18,-77.38],[44.27,-76.50],[44.62,-75.70],[44.85,-75.30]]],
- ['402',[[42.98,-82.38],[42.95,-81.80],[42.93,-81.30]]],
- ['403',[[43.10,-80.75],[43.15,-80.26],[43.24,-79.90],[43.34,-79.82],[43.48,-79.71],[43.60,-79.66]]],
- ['QEW',[[42.91,-78.93],[43.10,-79.10],[43.17,-79.25],[43.19,-79.56],[43.25,-79.78],[43.33,-79.80],[43.43,-79.68],[43.57,-79.58],[43.63,-79.45]]],
- ['400',[[43.72,-79.53],[44.38,-79.70],[44.75,-79.80],[45.33,-80.00]]],
- ['416',[[44.70,-75.60],[45.35,-75.75]]],
- ['115',[[43.95,-78.65],[44.30,-78.32]]]];
-const SHIELDS=[['401',42.62,-81.70],['401',43.97,-78.30],['401',44.25,-76.95],['402',42.96,-81.95],['403',43.15,-80.05],['QEW',43.18,-79.40],['400',44.05,-79.62],['416',45.0,-75.68]];
+/* ---------- towns, for "near X" labels ---------- */
 const CITIES=[['Toronto',43.6532,-79.3832,1,26],['Ottawa',45.4215,-75.6972,1,14],['London',42.9849,-81.2453,1,11],['Hamilton',43.2557,-79.8711,1,10],['Windsor',42.3149,-83.0364,1,9],['Kitchener',43.4516,-80.4925,1,10],['Kingston',44.2312,-76.486,1,7],['Barrie',44.3894,-79.6903,1,7],['Niagara Falls',43.0896,-79.0849,1,6],['Sarnia',42.9745,-82.4066,1,6],['Oakville',43.4675,-79.6877,1,7],['Detroit',42.3314,-83.0458,1,12,1],['Buffalo',42.8864,-78.8784,1,9,1],
  ['Mississauga',43.589,-79.644,2,10],['Burlington',43.3255,-79.799,2,6],['Milton',43.5183,-79.8774,2,4],['Guelph',43.5448,-80.2482,2,6],['Cambridge',43.3616,-80.3144,2,5],['Brantford',43.1394,-80.2644,2,5],['Woodstock',43.1306,-80.7467,2,4],['St. Thomas',42.7792,-81.1927,2,4],['Chatham',42.4048,-82.191,2,4],['St. Catharines',43.1594,-79.2469,2,6],['Oshawa',43.8971,-78.8658,2,7],['Peterborough',44.3091,-78.3197,2,5],['Belleville',44.1628,-77.3832,2,4],['Owen Sound',44.569,-80.9406,2,3],['Goderich',43.7436,-81.7132,2,3],['Stratford',43.37,-80.98,2,3],['Orillia',44.6087,-79.4207,2,3],['Collingwood',44.5008,-80.2169,2,3],['Parry Sound',45.347,-80.035,2,2],['Brockville',44.59,-75.68,2,3],
  ['Port Stanley',42.666,-81.215,3,1.5],['Grand Bend',43.313,-81.757,3,1.5],['Ingersoll',43.039,-80.884,3,2],['Strathroy',42.957,-81.622,3,2],['Lucan',43.185,-81.40,3,1.5],['Waterloo',43.4643,-80.5204,3,4]];
-const WATER_LBL=[['Lake Ontario',43.62,-77.9],['Lake Erie',42.25,-81.0],['Lake Huron',44.6,-82.35],['Georgian Bay',45.25,-80.75],['Michigan',42.9,-83.25],['New York',42.75,-77.6],['Lake Simcoe',44.39,-79.37,2]];
 
 const CATS={main:{n:'Story',c:'#f5c518',l:'★'},money:{n:'Money',c:'#6fd36f',l:'$'},fit:{n:'Health',c:'#ff5a5a',l:'+'},social:{n:'Social',c:'#ff7fc8',l:'♥'},side:{n:'Side job',c:'#4aa3ff',l:'?'}};
 const PT={home:{n:'Home',c:'#6fd36f'},school:{n:'School',c:'#a77bff'},work:{n:'Work',c:'#4aa3ff'},gym:{n:'Gym',c:'#ff5a5a'},other:{n:'Spot',c:'#e9ecef'}};
@@ -213,53 +196,32 @@ const DEF_PLACES=()=>SAMPLE().filter(i=>i.kind==='place');
 
 let items=[],unsaved=new Set(),sample=false,ready=false,mode='local',col=null,sel=null,tab='m',view='list',placing=null,draft=null,q='',gps=null,watch=null,gpsTried=false;
 const $=id=>document.getElementById(id);
-const svg=$('map'),rsvg=$('radar');
 const byId=id=>items.find(i=>i.id===id);
 const settings=()=>byId('settings')||{id:'settings',kind:'settings',base:0,log:[],here:'',gps:false};
 
-/* ---------- world drawing ---------- */
-function world(){
-  const ns='vector-effect="non-scaling-stroke"';
-  let g=`<rect x="-3000" y="-3000" width="${W+6000}" height="${H+6000}" fill="#1a1d22"/>`;
-  for(const c of CITIES){const[x,y]=P(c[1],c[2]);g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${c[4]}" fill="${c[5]?'#22252a':'#272c33'}"/>`}
-  const grid=(la,lo,dla,dlo,st)=>{let s='';for(let a=la-dla;a<=la+dla;a+=st)s+=`<path d="${poly([[a,lo-dlo],[a,lo+dlo]],false)}"/>`;for(let o=lo-dlo;o<=lo+dlo;o+=st*1.35)s+=`<path d="${poly([[la-dla,o],[la+dla,o]],false)}"/>`;return s};
-  g+=`<g class="near" stroke="#323840" stroke-width="1.5" ${ns}>${grid(42.99,-81.25,.07,.12,.006)}${grid(43.46,-79.70,.05,.08,.005)}${grid(43.70,-79.42,.1,.2,.008)}</g>`;
-  const[wx,wy]=P(43.0096,-81.2737);
-  g+=`<ellipse class="near" cx="${wx}" cy="${wy}" rx="3.2" ry="2.6" fill="#33264d" stroke="#6a4ca8" stroke-width="1" ${ns}/>`;
-  g+=`<path d="${poly(L_HURON)}" fill="#10253a" stroke="#3a4a57" stroke-width="2" ${ns}/><path d="${poly(L_MANI)}" fill="#1a1d22" stroke="#3a4a57" stroke-width="2" ${ns}/>`;
-  for(const l of [L_ONT,L_ERIE,L_STC,L_SIM])g+=`<path d="${poly(l)}" fill="#10253a" stroke="#3a4a57" stroke-width="2" ${ns}/>`;
-  for(const r of RIVERS)g+=`<path d="${poly(r,false)}" fill="none" stroke="#10253a" stroke-width="5" stroke-linecap="round" ${ns}/>`;
-  for(const r of NEAR_RIVERS)g+=`<path class="near" d="${poly(r,false)}" fill="none" stroke="#1d3d5a" stroke-width="4" stroke-linecap="round" ${ns}/>`;
-  for(const[,pts]of HWY)g+=`<path d="${poly(pts,false)}" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="6" stroke-linejoin="round" ${ns}/>`;
-  for(const[,pts]of HWY)g+=`<path d="${poly(pts,false)}" fill="none" stroke="#c8a24a" stroke-width="3" stroke-linejoin="round" ${ns}/>`;
-  $('world').innerHTML=g;
-}
-function labels(){
-  const s=k(),lvl=vb.w>1300?1:vb.w>300?2:3;let o='';
-  const txt=(t,x,y,size,fill,anchor='middle')=>`<text x="${x}" y="${y}" font-size="${size*s}" fill="${fill}" text-anchor="${anchor}" stroke="#000" stroke-opacity=".75" stroke-width="${4*s}" paint-order="stroke" font-family="Barlow Condensed,sans-serif" font-weight="700">${esc(t)}</text>`;
-  for(const[t,la,lo,lv]of WATER_LBL){if((lv||1)>lvl)continue;const[x,y]=P(la,lo);o+=`<text x="${x}" y="${y}" font-size="${(t.length>9?17:16)*s}" fill="#5f87a8" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-style="italic" font-weight="600" letter-spacing="${2*s}">${esc(t)}</text>`}
-  for(const c of CITIES){if(c[3]>lvl)continue;const[x,y]=P(c[1],c[2]);o+=txt(c[0],x,y-(c[4]>8&&lvl===1?c[4]+4*s:7*s),c[3]===1?15:13,c[5]?'#8a8f97':'#e8e6df')}
-  if(lvl>1)for(const[t,la,lo]of SHIELDS){const[x,y]=P(la,lo);o+=`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-17" y="-10" width="34" height="20" rx="5" fill="#c8a24a" stroke="#000" stroke-width="2"/><text y="5" text-anchor="middle" font-size="13" font-family="Barlow Condensed,sans-serif" font-weight="700" fill="#111">${t}</text></g>`}
-  if(vb.w<160){const[x,y]=P(43.0096,-81.2737);o+=txt('Western campus',x,y+6+12*s,13,'#c9b2ff')}
-  $('lbl').innerHTML=o;
-}
-
-/* ---------- view box ---------- */
-let vb={x:540,y:880,w:780,h:500},isNear=null;
-const k=()=>vb.w/(svg.clientWidth||1);
-function fit(){const r=svg.getBoundingClientRect();if(!r.width)return;vb.h=vb.w*r.height/r.width;svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);const nr=vb.w<220;if(nr!==isNear){isNear=nr;for(const el of $('world').querySelectorAll('.near'))el.style.display=nr?'':'none'}labels();drawBlips()}
-function zoom(f,cx,cy){const nw=Math.min(2600,Math.max(8,vb.w*f));const r=nw/vb.w;cx??=vb.x+vb.w/2;cy??=vb.y+vb.h/2;vb.x=cx-(cx-vb.x)*r;vb.y=cy-(cy-vb.y)*r;vb.w=nw;fit()}
-function center(x,y,w){if(w)vb.w=w;const r=svg.getBoundingClientRect();vb.h=vb.w*(r.height||1)/(r.width||1);vb.x=x-vb.w/2;vb.y=y-vb.h/2;fit()}
-const centerOn=(p,w)=>{const[x,y]=P(p.lat,p.lon);center(x,y,w)};
-function toWorld(cx,cy){const r=svg.getBoundingClientRect();return{x:vb.x+(cx-r.left)*vb.w/r.width,y:vb.y+(cy-r.top)*vb.h/r.height}}
-
+/* ---------- map (OpenStreetMap data, CARTO tiles, night styled) ---------- */
+const TILE='https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const mapEl=$('map');
+const map=L.map('map',{zoomControl:false,minZoom:5,maxZoom:19,zoomSnap:.5,tapTolerance:18}).fitBounds([[42.96,-81.32],[43.50,-79.62]],{padding:[30,30]});
+L.tileLayer(TILE,{subdomains:'abcd',maxZoom:20,className:'tiles',attribution:ATTR}).addTo(map);
+map.attributionControl.setPrefix(false);
+const rmap=L.map('radar',{zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false,zoomSnap:.25,fadeAnimation:false,zoomAnimation:false}).setView([42.9985,-81.258],14);
+L.tileLayer(TILE,{subdomains:'abcd',maxZoom:20,className:'tiles'}).addTo(rmap);
+const routeLayer=L.layerGroup().addTo(map),rRoute=L.layerGroup().addTo(rmap),rLayer=L.layerGroup().addTo(rmap);
+const ll=p=>[p.lat,p.lon];
+const centerOn=(p,z)=>map.setView(ll(p),z||Math.max(map.getZoom(),15));
+const fix=n=>+(+n).toFixed(6);
 /* ---------- you ---------- */
 function me(){
   if(gps)return{...gps,label:'GPS'};
   const s=settings(),pl=byId(s.here)||items.find(i=>i.kind==='place'&&i.type==='home')||{lat:42.9849,lon:-81.2453,name:'London'};
   return{lat:pl.lat,lon:pl.lon,label:pl.name};
 }
-function trip(i){const d=km(me(),i);if(d<0.15)return 'You are here';const r=d*1.25,min=d<8?r/30*60:r/85*60;return `${d<10?d.toFixed(1):Math.round(d)} km away · ~${min<60?Math.max(1,Math.round(min))+' min':Math.floor(min/60)+' h '+pad(Math.round(min%60))+' min'} drive`}
+const fmtMin=min=>min<60?Math.max(1,Math.round(min))+' min':Math.floor(min/60)+' h '+pad(Math.round(min%60))+' min';
+function trip(i){const d=km(me(),i);if(d<0.15)return 'You are here';
+  if(road&&road.id===i.id&&road.key===routeKey(i))return `${road.km<10?road.km.toFixed(1):Math.round(road.km)} km by road · ~${fmtMin(road.min)} drive`;
+  const r=d*1.25,min=d<8?r/30*60:r/85*60;return `${d<10?d.toFixed(1):Math.round(d)} km away · ~${fmtMin(min)} drive`}
 
 /* ---------- blips ---------- */
 const label=m=>{const g=byId(m.giver);return g?g.name[0].toUpperCase():CATS[m.cat]?.l||'?'};
@@ -271,27 +233,42 @@ function glyph(i,radar){
   const inner=i.type==='home'?'<path d="M0 -10 L10 -1 L7 -1 L7 9 L-7 9 L-7 -1 L-10 -1Z" fill="#111"/>':i.type==='school'?'<path d="M-11 -3 L0 -9 L11 -3 L0 3Z M-6 0 L-6 6 Q0 10 6 6 L6 0 L0 3Z" fill="#111"/>':`<text y="7" text-anchor="middle" font-family="Anton,sans-serif" font-size="18" fill="#111">${esc((i.name||'?')[0].toUpperCase())}</text>`;
   return `<rect x="-17" y="-14" width="34" height="34" rx="9" fill="#000" opacity=".5"/><rect x="-17" y="-17" width="34" height="34" rx="9" fill="${t.c}" stroke="#000" stroke-width="3"/>${radar?(i.type==='home'||i.type==='school'?inner:''):inner}`;
 }
-function blipSVG(s,radar){
-  let out='';
-  const order={place:0,contact:1,mission:2};
-  const list=items.filter(i=>has(i)&&(i.kind==='place'||i.kind==='contact'||(i.kind==='mission'&&!i.done))).sort((a,b)=>order[a.kind]-order[b.kind]);
-  for(const i of list){const on=i.id===sel,[x,y]=P(i.lat,i.lon);
-    out+=`<g class="blip" data-id="${esc(i.id)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s*(on?1.35:1)})" style="cursor:pointer">${on?'<circle r="25" fill="none" stroke="#fff" stroke-width="3"/>':''}${glyph(i,radar)}</g>`}
-  const m=me(),[x,y]=P(m.lat,m.lon);
-  out+=`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s})" pointer-events="none">${gps?`<circle r="30" fill="#4aa3ff" opacity=".18"/>`:''}<circle r="24" fill="#fff" opacity=".14"/><path d="M0 -18 L13 14 L0 7 L-13 14Z" fill="#fff" stroke="#000" stroke-width="3"/></g>`;
-  return out;
-}
-function routeD(){const t=byId(sel);if(!t||!has(t))return '';const m=me(),[x1,y1]=P(m.lat,m.lon),[x2,y2]=P(t.lat,t.lon);const mx=(x1+x2)/2,my=(y1+y2)/2,dx=x2-x1,dy=y2-y1;return `M${x1} ${y1} Q${mx-dy*.12} ${my+dx*.12} ${x2} ${y2}`}
+const icon=(i,on)=>{const S=on?58:44;return L.divIcon({className:'blip-ic',iconSize:[S,S],iconAnchor:[S/2,S/2],html:`<svg width="${S}" height="${S}" viewBox="-28 -28 56 56">${on?'<circle r="25" fill="none" stroke="#fff" stroke-width="3"/>':''}${glyph(i,false)}</svg>`})};
+const meIcon=L.divIcon({className:'blip-ic',iconSize:[46,46],iconAnchor:[23,23],html:'<svg width="46" height="46" viewBox="-23 -23 46 46"><circle r="21" fill="#fff" opacity=".16"/><path d="M0 -16 L12 13 L0 6 L-12 13Z" fill="#fff" stroke="#000" stroke-width="3" stroke-linejoin="round"/></svg>'});
+const marks=new Map();let meMark=null,accCircle=null,road=null,roadWant='';
+const visible=()=>items.filter(i=>has(i)&&(i.kind==='place'||i.kind==='contact'||(i.kind==='mission'&&!i.done)));
 function drawBlips(){
-  const s=Math.max(.0001,k()*1.05),d=routeD();
-  $('route').innerHTML=d?`<path d="${d}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="12" vector-effect="non-scaling-stroke" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#b14fff" stroke-width="7" vector-effect="non-scaling-stroke" stroke-linecap="round"/>`:'';
-  $('blips').innerHTML=blipSVG(s,false);
-  const m=me(),[mx,my]=P(m.lat,m.lon),t=byId(sel);
-  let span=26,cx=mx,cy=my;
-  if(t&&has(t)){const[tx,ty]=P(t.lat,t.lon);span=Math.min(1400,Math.max(26,Math.hypot(tx-mx,ty-my)*1.35));cx=(mx+tx)/2;cy=(my+ty)/2}
-  rsvg.setAttribute('viewBox',`${cx-span/2} ${cy-span/2} ${span} ${span}`);
-  $('rroute').innerHTML=d?`<path d="${d}" fill="none" stroke="#b14fff" stroke-width="4" vector-effect="non-scaling-stroke"/>`:'';
-  $('rblips').innerHTML=blipSVG(span/170*.5,true);
+  const keep=new Set(),z={place:100,contact:200,mission:300};
+  for(const i of visible()){const on=i.id===sel,key=[i.lat,i.lon,i.kind,i.cat,i.type,i.name,i.title,i.giver,on].join('|');keep.add(i.id);
+    let m=marks.get(i.id);
+    if(!m){m={mk:L.marker(ll(i),{icon:icon(i,on),keyboard:false,riseOnHover:true}).addTo(map),key};m.mk.on('click',e=>{if(placing)dropAt({lat:fix(e.latlng.lat),lon:fix(e.latlng.lng)});else openItem(m.id)});marks.set(i.id,m)}
+    else if(m.key!==key){m.mk.setLatLng(ll(i));m.mk.setIcon(icon(i,on));m.key=key}
+    m.id=i.id;m.mk.setZIndexOffset(z[i.kind]+(on?1000:0))}
+  for(const[id,m]of marks)if(!keep.has(id)){m.mk.remove();marks.delete(id)}
+  const p=me();
+  if(!meMark)meMark=L.marker(ll(p),{icon:meIcon,interactive:false,keyboard:false,zIndexOffset:2000}).addTo(map);else meMark.setLatLng(ll(p));
+  if(gps&&gps.acc){if(!accCircle)accCircle=L.circle(ll(gps),{radius:gps.acc,color:'#4aa3ff',weight:1,fillOpacity:.12,interactive:false}).addTo(map);else{accCircle.setLatLng(ll(gps));accCircle.setRadius(gps.acc)}}else if(accCircle){accCircle.remove();accCircle=null}
+  drawRoute();radar();
+}
+/* GPS route: straight line at once, then the real road route */
+const routeKey=t=>[me().lat.toFixed(3),me().lon.toFixed(3),t.lat,t.lon].join(',');
+function drawRoute(){
+  routeLayer.clearLayers();rRoute.clearLayers();
+  const t=byId(sel);if(!t||!has(t)||km(me(),t)<0.05)return;
+  const key=routeKey(t),good=road&&road.id===t.id&&road.key===key,pts=good?road.pts:[ll(me()),ll(t)];
+  L.polyline(pts,{color:'#000',weight:12,opacity:.55,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);
+  L.polyline(pts,{color:'#b14fff',weight:7,interactive:false,lineCap:'round',lineJoin:'round',dashArray:good?null:'2 12'}).addTo(routeLayer);
+  L.polyline(pts,{color:'#b14fff',weight:4,interactive:false}).addTo(rRoute);
+  if(!good&&roadWant!==key){roadWant=key;const a=me(),id=t.id;
+    fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${t.lon},${t.lat}?overview=full&geometries=geojson`).then(r=>r.ok?r.json():null).then(j=>{
+      const rt=j&&j.routes&&j.routes[0];if(!rt||roadWant!==key)return;
+      road={id,key,pts:rt.geometry.coordinates.map(c=>[c[1],c[0]]),km:rt.distance/1000,min:rt.duration/60};drawRoute();if(view==='card'&&sel===id)soft()}).catch(()=>{})}
+}
+function radar(){
+  rLayer.clearLayers();const p=me(),t=byId(sel);
+  for(const i of visible())L.circleMarker(ll(i),{radius:i.id===sel?6:4,color:'#000',weight:1.5,fillColor:i.kind==='mission'?(CATS[i.cat]||CATS.side).c:i.kind==='place'?(PT[i.type]||PT.other).c:'#e9ecef',fillOpacity:1,interactive:false}).addTo(rLayer);
+  L.circleMarker(ll(p),{radius:5,color:'#000',weight:2,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(rLayer);
+  if(t&&has(t))rmap.fitBounds([ll(p),ll(t)],{padding:[14,14],maxZoom:15,animate:false});else rmap.setView(ll(p),14,{animate:false});
 }
 
 /* ---------- HUD ---------- */
@@ -347,14 +324,14 @@ function card(i){
     ${tr}${i.notes?`<p>${esc(i.notes)}</p>`:''}
     <div class="sec">Reward</div><div class="stepper"><button class="btn" data-act="rw" data-v="-50">−50</button>${amtInput(i)}<button class="btn" data-act="rw" data-v="50">+50</button></div>
     <div class="acts">${i.done?`<button class="btn pri" data-act="undo-done">Replay mission</button>`:`<button class="btn pri" data-act="done">Complete mission · ${money(num(i.reward))}</button>`}
-    <button class="btn" data-act="edit">Edit</button><button class="btn" data-act="move">Move blip</button>
+    <a class="btn" href="https://maps.apple.com/?daddr=${i.lat},${i.lon}" target="_blank" rel="noopener">Directions</a><button class="btn" data-act="edit">Edit</button><button class="btn" data-act="move">Move blip</button>
     ${g?`<button class="btn" data-act="open" data-id="${esc(g.id)}">Open ${esc(g.name)}</button>`:''}<button class="btn warn" data-act="del">Delete</button></div></div>`;
   }
   if(i.kind==='place'){const t=PT[i.type]||PT.other,here=settings().here===i.id&&!gps;
     const nearby=items.filter(m=>m.kind==='mission'&&!m.done&&has(m)&&km(m,i)<1.5);
     return `<button class="back" data-act="back">‹ Places</button><div class="card">${dot(i)}<h3>${esc(i.name)}</h3>
     <div class="meta"><span class="chip" style="color:${t.c}">${t.n}</span>${here?'<span class="chip">You are here</span>':''}</div>${tr}${i.note?`<p>${esc(i.note)}</p>`:''}
-    <div class="acts">${here?'':`<button class="btn pri" data-act="here">I'm here</button>`}<button class="btn" data-act="zoomto">Zoom in</button><button class="btn" data-act="move">Move blip</button><button class="btn" data-act="edit">Edit</button><button class="btn warn" data-act="del">Delete</button></div>
+    <div class="acts">${here?'':`<button class="btn pri" data-act="here">I'm here</button>`}<a class="btn" href="https://maps.apple.com/?daddr=${i.lat},${i.lon}" target="_blank" rel="noopener">Directions</a><button class="btn" data-act="zoomto">Zoom in</button><button class="btn" data-act="move">Move blip</button><button class="btn" data-act="edit">Edit</button><button class="btn warn" data-act="del">Delete</button></div>
     ${nearby.length?`<div class="sec">Missions here</div>`+nearby.map(row).join(''):''}</div>`;
   }
   const ms=items.filter(m=>m.kind==='mission'&&m.giver===i.id),tel=String(i.phone||'').replace(/[^\d+]/g,'');
@@ -378,8 +355,11 @@ function wallet(){
 }
 function placingView(){const mv=placing.move&&byId(placing.move),what=mv?(mv.title||mv.name):{mission:'new mission',contact:'new contact',place:'new place'}[placing.kind];
   return `<div class="card placing"><h3>${mv?'Move '+esc(what):'Drop the '+what}</h3><p>Tap the spot on the map. Drag and zoom first if you need to; a quick tap drops it.</p>
+  <form id="addr"><label for="aq">Or search an address</label><div class="stepper" style="grid-template-columns:minmax(0,1fr) auto;margin:0"><input id="aq" type="search" enterkeyhint="search" autocomplete="street-address" placeholder="123 Main St, Oakville" value="${esc(addrQ)}"><button class="btn" type="submit">Search</button></div></form>
+  <div class="ares">${addrRes===null?'<p class="note">Searching…</p>':addrRes.map((r,n)=>`<button data-act="pick" data-n="${n}">${esc(r.name)}</button>`).join('')||(addrQ&&addrDone?'<p class="note">No match. Try adding the city.</p>':'')}</div>
   <div class="acts"><button class="btn pri" data-act="drop-center">Put it at the crosshair</button><button class="btn" data-act="drop-me">Where I am</button><button class="btn warn" data-act="cancel-place">Cancel</button></div></div>`}
-function startPlacing(pl){placing=pl;sel=pl.move||null;view='list';$('toast').classList.remove('on');render()}
+let addrQ='',addrRes=[],addrDone=false;
+function startPlacing(pl){addrQ='';addrRes=[];addrDone=false;placing=pl;sel=pl.move||null;view='list';$('toast').classList.remove('on');render()}
 function dropAt(ll){const pl=placing;if(!pl)return;placing=null;
   if(pl.move){const i=byId(pl.move);if(i){upsert({...i,...ll});toast('Blip moved')}view=i?'card':'list';render();return}
   const kd=pl.kind;draft=kd==='mission'?{id:uid(),kind:'mission',cat:'main',reward:250,due:addDays(3),done:false,...ll}:kd==='place'?{id:uid(),kind:'place',type:'other',...ll}:{id:uid(),kind:'contact',last:today(),...ll};
@@ -408,17 +388,19 @@ function form(d){
   <label for="fno">Notes</label><textarea id="fno" name="note" maxlength="600">${esc(d.note)}</textarea>
   <div class="acts"><button class="btn pri" type="submit">Save contact</button></div></form>`;
 }
+let lastSk='';
 function render(){
   for(const[id,t]of[['tabM','m'],['tabC','c'],['tabP','p']])$(id).setAttribute('aria-pressed',view!=='wallet'&&tab===t);
   const cur=byId(sel),hadQ=document.activeElement?.id==='q';
   $('pbody').innerHTML=placing?placingView():view==='wallet'?wallet():view==='restore'?restoreView():view==='form'&&draft?form(draft):view==='card'&&cur?card(cur):list();
+  const sk=[view,sel,tab,!!placing].join('|');if(sk!==lastSk){lastSk=sk;$('pbody').scrollTop=0}
   if(hadQ&&$('q')){$('q').focus();$('q').setSelectionRange(q.length,q.length)}
-  svg.classList.toggle('placing',!!placing);$('cross').classList.toggle('on',!!placing);$('fab').classList.toggle('on',!!placing);$('fab').textContent=placing?'Cancel':'+ Mission';drawBlips();hud();
+  mapEl.classList.toggle('placing',!!placing);$('cross').classList.toggle('on',!!placing);$('fab').classList.toggle('on',!!placing);$('fab').textContent=placing?'Cancel':'+ Mission';drawBlips();hud();
 }
 
 /* redraw the map and HUD, but leave the phone panel alone while someone is typing in it */
 function soft(){const ae=document.activeElement,typing=ae&&$('pbody').contains(ae)&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.id!=='q';
-  if(typing||view==='form'||view==='restore'||view==='wallet'){drawBlips();hud()}else render()}
+  if(typing||placing||view==='form'||view==='restore'||view==='wallet'){drawBlips();hud()}else render()}
 /* ---------- storage ---------- */
 const LS='lifemode.v1';
 function migrate(i){
@@ -472,7 +454,7 @@ function gpsOff(){if(watch!==null&&navigator.geolocation)navigator.geolocation.c
 function gpsOn(loud){
   if(!navigator.geolocation){if(loud)toast('This browser has no GPS.');return}
   let first=true;
-  try{watch=navigator.geolocation.watchPosition(p=>{gps={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5)};if(first){first=false;centerOn(gps,Math.min(vb.w,40));if(loud)toast('GPS locked')}soft()},
+  try{watch=navigator.geolocation.watchPosition(p=>{gps={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),acc:Math.min(400,Math.round(p.coords.accuracy||0))};if(first){first=false;centerOn(gps,16);if(loud)toast('GPS locked')}soft()},
     err=>{if(err.code===1){gpsOff();soft();if(loud)toast(window.top!==window?'Location is blocked here. Open Places and tap I’m here.':'Location is off for Life Mode. Turn it on in iPhone Settings, then tap GPS.')}else if(!gps&&loud){loud=false;toast('Looking for a GPS signal…')}},
     {enableHighAccuracy:true,maximumAge:15000,timeout:20000})}catch(e){gpsOff();if(loud)toast('Location is blocked here.')}
   hud();
@@ -494,6 +476,10 @@ $('pbody').addEventListener('submit',e=>{
   e.preventDefault();const f=new FormData(e.target);
   if(e.target.id==='wf'){const v=Math.abs(num(f.get('amt'))),dir=+(e.submitter?.value||1);if(!v){toast('Enter an amount first');return}adjust(v*dir,String(f.get('note')||'').trim()||(dir>0?'Added':'Spent'));return}
   if(e.target.id==='sf'){adjust(num(f.get('to'))-cash(),'Set balance');return}
+  if(e.target.id==='addr'){addrQ=String($('aq').value||'').trim();if(!addrQ)return;addrRes=null;addrDone=false;render();
+    fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ca&viewbox=-83.6,46.1,-75.4,41.7&q='+encodeURIComponent(addrQ))
+      .then(r=>r.ok?r.json():[]).then(a=>{addrRes=(Array.isArray(a)?a:[]).map(o=>({name:String(o.display_name||'').split(', ').slice(0,4).join(', '),lat:fix(o.lat),lon:fix(o.lon)})).filter(o=>isFinite(o.lat)&&isFinite(o.lon))})
+      .catch(()=>{addrRes=[];toast('Address search needs an internet connection.')}).finally(()=>{addrDone=true;if(placing)render()});return}
   const o={...draft};for(const[k2,v]of f.entries())o[k2]=String(v).trim();
   if(o.kind==='mission'){o.reward=num(o.reward);o.done=!!o.done}
   upsert(o);draft=null;placing=null;openItem(o.id);toast('Saved');
@@ -503,13 +489,14 @@ $('pbody').addEventListener('click',e=>{
   if(a==='open')openItem(b.dataset.id,true);
   else if(a==='back'){const fromForm=view==='form';draft=null;placing=null;view=fromForm&&cur?'card':'list';if(view==='list')sel=null;render()}
   else if(a==='new')startPlacing({kind:b.dataset.k});
-  else if(a==='drop-center'){const w=INV(vb.x+vb.w/2,vb.y+vb.h/2);dropAt(w)}
+  else if(a==='drop-center'){const c=map.getCenter();dropAt({lat:fix(c.lat),lon:fix(c.lng)})}
   else if(a==='drop-me'){const m=me();dropAt({lat:+m.lat.toFixed(5),lon:+m.lon.toFixed(5)})}
   else if(a==='cancel-place'){placing=null;render()}
+  else if(a==='pick'&&addrRes&&addrRes[+b.dataset.n]){const r=addrRes[+b.dataset.n];map.setView([r.lat,r.lon],17);dropAt({lat:r.lat,lon:r.lon});toast('Placed. Use Move blip to fine-tune.')}
   else if(a==='givejob'&&cur){draft={id:uid(),kind:'mission',cat:'side',giver:cur.id,reward:250,due:addDays(3),lat:cur.lat+.0008,lon:cur.lon+.0012,done:false};view='form';tab='m';render()}
   else if(a==='edit'&&cur){draft={...cur};view='form';render()}
   else if(a==='move'&&cur)startPlacing({move:cur.id});
-  else if(a==='zoomto'&&cur)centerOn(cur,30);
+  else if(a==='zoomto'&&cur)centerOn(cur,17);
   else if(a==='here'&&cur){gpsOff();upsert({...settings(),here:cur.id,gps:false});toast('You are at '+cur.name);render()}
   else if(a==='rw'&&cur){upsert({...cur,reward:Math.max(0,num(cur.reward)+num(b.dataset.v))});render()}
   else if(a==='adj')adjust(num(b.dataset.v),'Quick adjust');
@@ -526,26 +513,14 @@ $('pbody').addEventListener('click',e=>{
     toast('Deleted '+(copy.title||copy.name),'Undo',()=>{items.push(copy);commit([copy]);render()})}
 });
 
-/* pan / pinch / tap */
-const pts=new Map();let down=null,moved=0,pinch=0;
-svg.addEventListener('pointerdown',e=>{try{svg.setPointerCapture(e.pointerId)}catch(_){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){down={t:e.target,x:e.clientX,y:e.clientY};moved=0}else{const[p1,p2]=[...pts.values()];pinch=Math.hypot(p1.x-p2.x,p1.y-p2.y)}});
-svg.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-  if(pts.size===1){if(down)moved=Math.max(moved,Math.hypot(e.clientX-down.x,e.clientY-down.y));vb.x-=dx*k();vb.y-=dy*k();fit()}
-  else if(pts.size===2){const[p1,p2]=[...pts.values()],dd=Math.hypot(p1.x-p2.x,p1.y-p2.y);if(pinch&&dd){const c=toWorld((p1.x+p2.x)/2,(p1.y+p2.y)/2);zoom(pinch/dd,c.x,c.y)}pinch=dd;moved=99}});
-svg.addEventListener('pointerup',e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(pts.size)return;
-  if(down&&moved<14){const bl=down.t.closest?.('.blip'),w=toWorld(e.clientX,e.clientY),ll=INV(w.x,w.y);
-    if(placing)dropAt(ll);
-    else if(bl)openItem(bl.dataset.id);
-    else if(sel){sel=null;view='list';render()}}
-  down=null});
-svg.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);down=null});
-svg.addEventListener('wheel',e=>{e.preventDefault();const c=toWorld(e.clientX,e.clientY);zoom(e.deltaY>0?1.18:1/1.18,c.x,c.y)},{passive:false});
-$('zin').onclick=()=>zoom(1/1.4);$('zout').onclick=()=>zoom(1.4);$('home').onclick=()=>centerOn(me(),Math.min(vb.w,60));
+/* map taps */
+map.on('click',e=>{if(placing)dropAt({lat:fix(e.latlng.lat),lon:fix(e.latlng.lng)});else if(sel){sel=null;view='list';render()}});
+$('zin').onclick=()=>map.zoomIn();$('zout').onclick=()=>map.zoomOut();$('home').onclick=()=>centerOn(me());
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&placing){placing=null;render()}});
 $('fab').onclick=()=>{if(placing){placing=null;render()}else if(ready){tab='m';startPlacing({kind:'mission'})}};
 
-const ro=new ResizeObserver(fit);ro.observe(svg);
-world();render();fit();setInterval(hud,30000);
+const ro=new ResizeObserver(()=>{map.invalidateSize();rmap.invalidateSize()});ro.observe(mapEl);
+render();setInterval(hud,30000);
 boot();
 if('serviceWorker'in navigator&&location.protocol==='https:'&&window.top===window&&!window.claude){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 }
