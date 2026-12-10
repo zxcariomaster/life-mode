@@ -42,6 +42,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .title p{margin:6px 0 0;font:600 14px "Barlow Condensed",sans-serif;color:var(--dim);text-shadow:0 1px 2px #000}
 .radar{position:absolute;left:16px;bottom:max(16px,env(safe-area-inset-bottom));width:170px;height:170px;border-radius:50%;overflow:hidden;border:4px solid #0b0d10;box-shadow:0 0 0 2px #2b3038,0 6px 18px #000a;background:#10253a;pointer-events:none}
 .radar svg{width:100%;height:100%;display:block}
+.fab{position:absolute;left:16px;top:calc(max(14px,env(safe-area-inset-top)) + 84px);height:44px;padding:0 16px;border-radius:22px;border:2px solid #000;background:var(--y);color:#111;font:400 18px Anton,sans-serif;cursor:pointer;box-shadow:0 3px 0 #000}
+.fab.on{background:#fff}
+.cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;display:none}
+.cross.on{display:block}
+.placing h3{margin:6px 0 4px;font:400 28px/1.05 Anton,sans-serif}
 .ctl{position:absolute;right:16px;bottom:max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 .ctl button{width:44px;height:44px;border-radius:10px;border:1px solid #3a404a;background:#0d0f12d9;font:400 20px Anton,sans-serif;cursor:pointer}
 .ctl button:hover,.ctl button[aria-pressed=true]{border-color:var(--y);color:var(--y)}
@@ -114,6 +119,7 @@ form textarea{min-height:80px;resize:vertical}
 .title h1{font-size:28px}
 .title p{display:none}
 .ctl{flex-direction:row-reverse}
+.fab{top:calc(max(14px,env(safe-area-inset-top)) + 44px);height:40px;font-size:16px}
 .body{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 }
 </style>
@@ -131,6 +137,8 @@ form textarea{min-height:80px;resize:vertical}
     <div class="title"><h1>Life Mode</h1><p>Southern Ontario · drag, pinch or scroll · tap a blip</p></div>
     <div class="hud"><button class="cash" id="cash" title="Open wallet">$0</button><div class="stars" id="stars" title="Wanted level: overdue missions"></div><div class="clock" id="clock"></div></div>
     <div class="radar" aria-hidden="true"><svg id="radar" xmlns="http://www.w3.org/2000/svg"><use href="#world"/><g id="rroute"></g><g id="rblips"></g></svg></div>
+    <button class="fab" id="fab">+ Mission</button>
+    <svg class="cross" id="cross" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="#000" stroke-width="6"/><circle cx="22" cy="22" r="12" fill="none" stroke="#f5c518" stroke-width="3"/><path d="M22 0v12M22 32v12M0 22h12M32 22h12" stroke="#000" stroke-width="6"/><path d="M22 1v11M22 32v11M1 22h11M32 22h11" stroke="#f5c518" stroke-width="3"/></svg>
     <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home" aria-label="Center on you">◎</button><button id="gps" aria-pressed="false" aria-label="GPS tracking">GPS</button></div>
     <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" hidden></button></div>
     <div class="passed" id="passed"><div><h2>Mission passed!</h2><p id="ptxt"></p></div></div>
@@ -368,6 +376,14 @@ function wallet(){
   <form id="sf"><label for="sb">Set balance to exactly ($)</label><div class="stepper" style="grid-template-columns:minmax(0,1fr) auto;margin:0"><input id="sb" name="to" type="number" inputmode="numeric" value="${cash()}"><button class="btn" type="submit">Set</button></div></form>
   ${(s.log||[]).length?`<div class="sec">History</div><ul class="log">${s.log.map(l=>`<li><span>${esc(fmtDate(l.d))} · ${esc(l.n||'Adjustment')}</span><b style="color:${num(l.a)<0?'var(--r)':'var(--g)'}">${num(l.a)<0?'−':'+'}${money(Math.abs(num(l.a)))}</b></li>`).join('')}</ul>`:''}</div>`;
 }
+function placingView(){const mv=placing.move&&byId(placing.move),what=mv?(mv.title||mv.name):{mission:'new mission',contact:'new contact',place:'new place'}[placing.kind];
+  return `<div class="card placing"><h3>${mv?'Move '+esc(what):'Drop the '+what}</h3><p>Tap the spot on the map. Drag and zoom first if you need to; a quick tap drops it.</p>
+  <div class="acts"><button class="btn pri" data-act="drop-center">Put it at the crosshair</button><button class="btn" data-act="drop-me">Where I am</button><button class="btn warn" data-act="cancel-place">Cancel</button></div></div>`}
+function startPlacing(pl){placing=pl;sel=pl.move||null;view='list';$('toast').classList.remove('on');render()}
+function dropAt(ll){const pl=placing;if(!pl)return;placing=null;
+  if(pl.move){const i=byId(pl.move);if(i){upsert({...i,...ll});toast('Blip moved')}view=i?'card':'list';render();return}
+  const kd=pl.kind;draft=kd==='mission'?{id:uid(),kind:'mission',cat:'main',reward:250,due:addDays(3),done:false,...ll}:kd==='place'?{id:uid(),kind:'place',type:'other',...ll}:{id:uid(),kind:'contact',last:today(),...ll};
+  view='form';tab={mission:'m',contact:'c',place:'p'}[kd];render();setTimeout(()=>$('f')?.elements[0]?.focus({preventScroll:true}),50)}
 let bkText='',armed=false;
 function restoreView(){armed=false;return `<button class="back" data-act="back">‹ Back</button><div class="card"><h3>Backup</h3><p class="note" style="margin:6px 0 0">Paste a backup to replace everything on this device, or copy the text below to keep one.</p><form onsubmit="return false"><label for="bk">Backup text</label><textarea id="bk" style="min-height:160px;font-size:13px">${esc(bkText)}</textarea></form><div class="acts"><button class="btn pri" data-act="dorestore">Restore this backup</button></div></div>`}
 function form(d){
@@ -395,11 +411,14 @@ function form(d){
 function render(){
   for(const[id,t]of[['tabM','m'],['tabC','c'],['tabP','p']])$(id).setAttribute('aria-pressed',view!=='wallet'&&tab===t);
   const cur=byId(sel),hadQ=document.activeElement?.id==='q';
-  $('pbody').innerHTML=view==='wallet'?wallet():view==='restore'?restoreView():view==='form'&&draft?form(draft):view==='card'&&cur?card(cur):list();
+  $('pbody').innerHTML=placing?placingView():view==='wallet'?wallet():view==='restore'?restoreView():view==='form'&&draft?form(draft):view==='card'&&cur?card(cur):list();
   if(hadQ&&$('q')){$('q').focus();$('q').setSelectionRange(q.length,q.length)}
-  svg.classList.toggle('placing',!!placing);drawBlips();hud();
+  svg.classList.toggle('placing',!!placing);$('cross').classList.toggle('on',!!placing);$('fab').classList.toggle('on',!!placing);$('fab').textContent=placing?'Cancel':'+ Mission';drawBlips();hud();
 }
 
+/* redraw the map and HUD, but leave the phone panel alone while someone is typing in it */
+function soft(){const ae=document.activeElement,typing=ae&&$('pbody').contains(ae)&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.id!=='q';
+  if(typing||view==='form'||view==='restore'||view==='wallet'){drawBlips();hud()}else render()}
 /* ---------- storage ---------- */
 const LS='lifemode.v1';
 function migrate(i){
@@ -443,7 +462,7 @@ async function boot(){
       if(mode!=='db'){mode='db';ready=true;$('sync').textContent='Synced to your account'}
       if(arr.length||!sample)hydrate(arr);
       if(sel&&!byId(sel)){sel=null;if(view==='card')view='list'}
-      render();afterLoad();
+      soft();afterLoad();
     },()=>{clearTimeout(timer);if(!ready)startLocal('Offline · this device only')});
   }catch(e){clearTimeout(timer);if(!ready)startLocal()}
 }
@@ -453,8 +472,8 @@ function gpsOff(){if(watch!==null&&navigator.geolocation)navigator.geolocation.c
 function gpsOn(loud){
   if(!navigator.geolocation){if(loud)toast('This browser has no GPS.');return}
   let first=true;
-  try{watch=navigator.geolocation.watchPosition(p=>{gps={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5)};if(first){first=false;centerOn(gps,Math.min(vb.w,40));if(loud)toast('GPS locked')}render()},
-    err=>{gpsOff();render();if(loud)toast(err.code===1?'Location is blocked here. Inside Claude, open Places and tap I’m here.':'Could not get a GPS fix. Try again outside.')},
+  try{watch=navigator.geolocation.watchPosition(p=>{gps={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5)};if(first){first=false;centerOn(gps,Math.min(vb.w,40));if(loud)toast('GPS locked')}soft()},
+    err=>{if(err.code===1){gpsOff();soft();if(loud)toast(window.top!==window?'Location is blocked here. Open Places and tap I’m here.':'Location is off for Life Mode. Turn it on in iPhone Settings, then tap GPS.')}else if(!gps&&loud){loud=false;toast('Looking for a GPS signal…')}},
     {enableHighAccuracy:true,maximumAge:15000,timeout:20000})}catch(e){gpsOff();if(loud)toast('Location is blocked here.')}
   hud();
 }
@@ -468,7 +487,7 @@ function adjust(v,note){if(!v)return;const s=settings();upsert({...s,base:num(s.
 function setTab(t){tab=t;view='list';sel=null;q='';render()}
 $('tabM').onclick=()=>setTab('m');$('tabC').onclick=()=>setTab('c');$('tabP').onclick=()=>setTab('p');
 $('cash').onclick=()=>{view='wallet';render()};
-$('pbody').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.toLowerCase();render()}});
+$('pbody').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.toLowerCase();render()}else if(draft&&e.target.form?.id==='f'&&e.target.name)draft[e.target.name]=e.target.value});
 $('pbody').addEventListener('change',e=>{const id=e.target.dataset?.rid;if(!id)return;const m=byId(id);if(!m)return;const v=num(e.target.value);if(v!==num(m.reward)){upsert({...m,reward:v});render()}});
 $('pbody').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.rid)e.target.blur()});
 $('pbody').addEventListener('submit',e=>{
@@ -483,10 +502,13 @@ $('pbody').addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,cur=byId(sel);
   if(a==='open')openItem(b.dataset.id,true);
   else if(a==='back'){const fromForm=view==='form';draft=null;placing=null;view=fromForm&&cur?'card':'list';if(view==='list')sel=null;render()}
-  else if(a==='new'){placing={kind:b.dataset.k};toast('Tap the map where this goes','Cancel',()=>{placing=null;render()});render()}
+  else if(a==='new')startPlacing({kind:b.dataset.k});
+  else if(a==='drop-center'){const w=INV(vb.x+vb.w/2,vb.y+vb.h/2);dropAt(w)}
+  else if(a==='drop-me'){const m=me();dropAt({lat:+m.lat.toFixed(5),lon:+m.lon.toFixed(5)})}
+  else if(a==='cancel-place'){placing=null;render()}
   else if(a==='givejob'&&cur){draft={id:uid(),kind:'mission',cat:'side',giver:cur.id,reward:250,due:addDays(3),lat:cur.lat+.0008,lon:cur.lon+.0012,done:false};view='form';tab='m';render()}
   else if(a==='edit'&&cur){draft={...cur};view='form';render()}
-  else if(a==='move'&&cur){placing={move:cur.id};toast('Tap the new spot on the map','Cancel',()=>{placing=null;render()});render()}
+  else if(a==='move'&&cur)startPlacing({move:cur.id});
   else if(a==='zoomto'&&cur)centerOn(cur,30);
   else if(a==='here'&&cur){gpsOff();upsert({...settings(),here:cur.id,gps:false});toast('You are at '+cur.name);render()}
   else if(a==='rw'&&cur){upsert({...cur,reward:Math.max(0,num(cur.reward)+num(b.dataset.v))});render()}
@@ -506,21 +528,21 @@ $('pbody').addEventListener('click',e=>{
 
 /* pan / pinch / tap */
 const pts=new Map();let down=null,moved=0,pinch=0;
-svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){down={t:e.target};moved=0}else{const[p1,p2]=[...pts.values()];pinch=Math.hypot(p1.x-p2.x,p1.y-p2.y)}});
+svg.addEventListener('pointerdown',e=>{try{svg.setPointerCapture(e.pointerId)}catch(_){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){down={t:e.target,x:e.clientX,y:e.clientY};moved=0}else{const[p1,p2]=[...pts.values()];pinch=Math.hypot(p1.x-p2.x,p1.y-p2.y)}});
 svg.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);vb.x-=dx*k();vb.y-=dy*k();fit()}
+  if(pts.size===1){if(down)moved=Math.max(moved,Math.hypot(e.clientX-down.x,e.clientY-down.y));vb.x-=dx*k();vb.y-=dy*k();fit()}
   else if(pts.size===2){const[p1,p2]=[...pts.values()],dd=Math.hypot(p1.x-p2.x,p1.y-p2.y);if(pinch&&dd){const c=toWorld((p1.x+p2.x)/2,(p1.y+p2.y)/2);zoom(pinch/dd,c.x,c.y)}pinch=dd;moved=99}});
 svg.addEventListener('pointerup',e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(pts.size)return;
-  if(down&&moved<8){const bl=down.t.closest?.('.blip'),w=toWorld(e.clientX,e.clientY),ll=INV(w.x,w.y);
-    if(placing){if(placing.move){const i=byId(placing.move);if(i){upsert({...i,...ll});toast('Blip moved')}placing=null;render()}
-      else{const kd=placing.kind;draft=kd==='mission'?{id:uid(),kind:'mission',cat:'main',reward:250,due:addDays(3),done:false,...ll}:kd==='place'?{id:uid(),kind:'place',type:'other',...ll}:{id:uid(),kind:'contact',last:today(),...ll};placing=null;view='form';tab={mission:'m',contact:'c',place:'p'}[kd];$('toast').classList.remove('on');render();setTimeout(()=>$('f')?.elements[0]?.focus(),50)}}
+  if(down&&moved<14){const bl=down.t.closest?.('.blip'),w=toWorld(e.clientX,e.clientY),ll=INV(w.x,w.y);
+    if(placing)dropAt(ll);
     else if(bl)openItem(bl.dataset.id);
     else if(sel){sel=null;view='list';render()}}
   down=null});
 svg.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);down=null});
 svg.addEventListener('wheel',e=>{e.preventDefault();const c=toWorld(e.clientX,e.clientY);zoom(e.deltaY>0?1.18:1/1.18,c.x,c.y)},{passive:false});
 $('zin').onclick=()=>zoom(1/1.4);$('zout').onclick=()=>zoom(1.4);$('home').onclick=()=>centerOn(me(),Math.min(vb.w,60));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&placing){placing=null;$('toast').classList.remove('on');render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&placing){placing=null;render()}});
+$('fab').onclick=()=>{if(placing){placing=null;render()}else if(ready){tab='m';startPlacing({kind:'mission'})}};
 
 const ro=new ResizeObserver(fit);ro.observe(svg);
 world();render();fit();setInterval(hud,30000);
