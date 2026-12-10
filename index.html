@@ -203,10 +203,11 @@ const byId=id=>items.find(i=>i.id===id);
 const settings=()=>byId('settings')||{id:'settings',kind:'settings',base:0,log:[],here:'',gps:false};
 
 /* ---------- map (OpenStreetMap tiles, night styled, no key needed) ---------- */
+const BUILD='Dec 10 · map 3';
 const OSM='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const SOURCES=[
  {url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',o:{maxZoom:19,attribution:OSM}},
- {url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',o:{subdomains:'abcd',maxZoom:20,attribution:OSM+' &copy; <a href="https://carto.com/attributions">CARTO</a>'}},
+ {url:'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',o:{subdomains:'abc',maxZoom:19,attribution:OSM+', tiles by OpenStreetMap France'}},
  {url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',o:{maxZoom:19,attribution:'Tiles &copy; Esri'}}];
 const mapEl=$('map');
 const map=L.map('map',{zoomControl:false,minZoom:5,maxZoom:19,zoomSnap:.5,tapTolerance:18}).fitBounds([[42.96,-81.32],[43.50,-79.62]],{padding:[30,30]});
@@ -323,7 +324,7 @@ function list(){
   }else{
     const ps=items.filter(i=>i.kind==='place'&&match(i));
     h+=ps.map(row).join('')||'<div class="empty">No places yet.</div>';
-    h+=`<div class="sec">Backup</div><div class="acts" style="margin-top:4px"><button class="btn" data-act="copybk">Copy backup</button><button class="btn" data-act="restore">Restore backup</button></div><p class="note">Copy a backup to Notes now and then, and use it to move your save between devices.</p>`;
+    h+=`<div class="sec">Backup</div><div class="acts" style="margin-top:4px"><button class="btn" data-act="copybk">Copy backup</button><button class="btn" data-act="restore">Restore backup</button></div><p class="note">Copy a backup to Notes now and then, and use it to move your save between devices.</p><p class="note">Life Mode build ${BUILD}</p>`;
     h+=`<button class="add" data-act="new" data-k="place" ${ready?'':'disabled'}>+ New place · tap the map to drop it</button><p class="note">Zoom in close, then use Move blip on a place to put it on the exact street.</p>`;
   }
   if(sample)h+=`<p class="note">This is a sample save file. Your first change replaces it with yours.</p>`;
